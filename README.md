@@ -1,231 +1,232 @@
-# Discord Bot - Rust
+# 🤖 NovaBot — Rust Discord Bot
 
-A comprehensive all-in-one Discord bot written in Rust with support for multiple command prefixes, flexible storage options, and extensive feature set.
+A feature-rich Discord bot built with **Rust**, Serenity, and Songbird. NovaBot brings moderation, music playback, server utilities, economy features, and customisation together in one bot.
 
-## Features
+## ✨ Features
 
-- **Multiple Command Prefixes**: Supports `!`, `,`, `.`, and `?` as command prefixes
-- **Flexible Storage**: 
-  - JSON file storage (default)
-  - SQLite database support (optional feature)
-- **Thread-Safe**: Uses async/await with proper concurrency handling
-- **Easy Configuration**: Environment variable based configuration
-- **Moderation Tools**: Kick, ban, mute, warn, and user management
-- **Ticket System**: Create tickets with dropdown support and transcript generation
-- **Fun Commands**: 8ball, roll dice, coinflip, rate, hug, slap
-- **Utility Commands**: Avatar, userinfo, serverinfo, message clearing
-- **Economy System**: Balance, daily rewards, give coins, leaderboard
-- **Leveling System**: XP tracking, ranks, and user progression
-- **Admin Commands**: Role management, bot setup configuration
+- **Multiple Command Prefixes** — Supports `!`, `,`, `.` and `?`.
+- **Moderation System** — Ban, kick, unban, warnings, message clearing, and moderation utilities.
+- **Moderation Logs** — Rich Discord embeds for moderation actions, with support for reasons, moderators, targets, and additional details.
+- **Music System** — Join and leave voice channels, play music, manage queues, skip tracks, pause and resume playback, and control volume.
+- **YouTube Playlists** — Queue multiple songs from a playlist link.
+- **Rich Embeds** — Formatted help menus, bot information, server information, user information, and moderation logs.
+- **Welcome Messages** — Customisable join messages with placeholders for usernames, mentions, server names, and member counts.
+- **Verification Announcements** — Configurable verification messages for new members.
+- **Server Configuration** — Per-server settings stored in JSON files.
+- **Economy System** — Balance checks, payments, daily rewards, work, deposits, withdrawals, and leaderboards.
+- **Persistent Storage** — Store server settings and other bot data between restarts.
+- **Dashboard** — Web dashboard development for server configuration and Discord login.
+- **Async Architecture** — Built with Rust's async ecosystem for responsive bot operation.
 
-## Installation
+## 📋 Commands
+
+Commands may be used with any supported prefix.
+
+### ℹ️ General & Information
+
+| Command | Description |
+|---|---|
+| `!help` | Display the command help menu |
+| `!ping` | Check bot response time |
+| `!botinfo` | Display bot information |
+| `!serverinfo` | Display server information |
+| `!userinfo [@user]` | Display user information |
+| `!avatar [@user]` | Display a user's avatar |
+| `!settings` | View server settings |
+
+### 🛡️ Moderation
+
+| Command | Description |
+|---|---|
+| `!ban <user> [reason]` | Ban a member |
+| `!kick <user> [reason]` | Kick a member |
+| `!unban <user_id>` | Unban a user |
+| `!warn <user> <reason>` | Warn a member |
+| `!warnings <user>` | View a member's warnings |
+| `!clear <amount>` | Bulk-delete messages |
+| `!slowmode <seconds>` | Configure channel slowmode |
+
+Moderation logging can record actions such as bans, kicks, warnings, and message clears when logging is enabled and configured.
+
+### 🎵 Music
+
+| Command | Description |
+|---|---|
+| `!join` | Join your voice channel |
+| `!leave` | Leave the voice channel |
+| `!play <song or URL>` | Play a song or search for music |
+| `!play <playlist URL>` | Add playlist tracks to the queue |
+| `!skip` | Skip the current track |
+| `!pause` | Pause playback |
+| `!resume` | Resume playback |
+| `!stop` | Stop playback |
+| `!queue` | Display queued tracks |
+| `!nowplaying` | Display the current track |
+| `!volume <1-100>` | Change playback volume |
+| `!playlist` | Manage saved playlists |
+
+**Music requirements:** Voice playback uses Songbird. Music extraction may require a working `yt-dlp` installation and FFmpeg. External streaming services may change their requirements or restrict playback.
+
+### 💰 Economy
+
+| Command | Description |
+|---|---|
+| `!balance [@user]` | View wallet and bank balances |
+| `!pay @user <amount>` | Pay another member |
+| `!daily` | Claim a daily reward |
+| `!work` | Earn money by working |
+| `!deposit <amount\|all>` | Deposit money into your bank |
+| `!withdraw <amount\|all>` | Withdraw money from your bank |
+| `!leaderboard` | View the richest members |
+| `!economy` | Display economy commands |
+
+### 🎫 Tickets & Additional Features
+
+Ticketing, leveling, fun commands, role management, and other extensions can be documented here as they are implemented and registered in the current bot build.
+
+## 🚀 Installation
 
 ### Prerequisites
 
-- Rust (latest stable version)
-- Discord Bot Token (get one from [Discord Developer Portal](https://discord.com/developers/applications))
+- Rust and Cargo — install through [rustup](https://rustup.rs/).
+- A Discord application and bot token from the [Discord Developer Portal](https://discord.com/developers/applications).
+- FFmpeg and `yt-dlp` for music playback.
+- Git, if cloning the repository.
 
-### Setup
+### 1. Download the project
 
-1. Clone or download this project
-2. Copy `.env.example` to `.env`:
-   ```bash
-   cp .env.example .env
-   ```
+Clone the repository or download its source code, then open a terminal in the project directory.
 
-3. Edit `.env` and add your Discord bot token:
-   ```
-   DISCORD_TOKEN=your_actual_bot_token_here
-   ```
+```powershell
+cd "path\to\novabot"
+```
 
-### Running with JSON Storage (Default)
+### 2. Configure environment variables
 
-```bash
+Create a `.env` file in the project root and add your bot token:
+
+```dotenv
+DISCORD_TOKEN=your_actual_bot_token_here
+```
+
+Keep your token private. Never commit your `.env` file to a public repository.
+
+### 3. Enable Discord intents
+
+In the Discord Developer Portal, enable the privileged intents required by your implementation, such as **Message Content Intent** and **Server Members Intent** if your commands and join events need them.
+
+### 4. Run NovaBot
+
+```powershell
 cargo run
 ```
 
-### Running with Database Storage
+To compile without starting the bot:
 
-To use SQLite database instead of JSON files:
-
-```bash
-cargo run --features database
+```powershell
+cargo build
 ```
 
-The bot will create a `bot_data.db` SQLite file automatically.
+## ⚙️ Configuration & Storage
 
-## Commands
+NovaBot uses server-specific JSON settings for features such as welcome messages, verification announcements, and moderation logging.
 
-The bot responds to commands prefixed with `!`, `,`, `.`, or `?`.
+Depending on the configured storage implementation, data may be saved in JSON files or another supported backend.
 
-### 📋 Basic Commands
-- `ping` - Check if the bot is responsive
-- `help` - Show help message with all commands
-- `prefix` - Show current prefix being used
+### Welcome message placeholders
 
-### 💾 Storage Commands
-- `set <key> <value>` - Store a key-value pair
-- `get <key>` - Retrieve a value by key
-- `delete <key>` - Delete a key-value pair
+Welcome and verification messages support these placeholders:
 
-### 🔨 Moderation Commands
-- `kick <user> [reason]` - Kick a user from the server
-- `ban <user> [reason]` - Ban a user from the server
-- `mute <user> [reason]` - Mute a user (requires "Muted" role)
-- `unmute <user>` - Unmute a user
-- `warn <user> <reason>` - Warn a user
-- `warnings <user>` - Show user warnings
+| Placeholder | Meaning |
+|---|---|
+| `{user}` | Mention of the joining member |
+| `{username}` | Member's username |
+| `{server}` | Server name |
+| `{member_count}` | Approximate server member count |
 
-### 🛠️ Utility Commands
-- `avatar [user]` - Get user avatar URL
-- `userinfo [user]` - Get detailed user information
-- `serverinfo` - Get server information
-- `clear <amount>` - Clear messages (up to 100)
+### Moderation logging
 
-### 🎮 Fun Commands
-- `8ball <question>` - Ask the magic 8-ball a question
-- `roll [max]` - Roll a dice (default 6)
-- `coinflip` - Flip a coin (heads/tails)
-- `rate <thing>` - Rate something from 1-10
-- `hug [user]` - Hug someone
-- `slap [user]` - Slap someone
+Configure the logging channel and enable logging in the server settings. NovaBot can send formatted embeds containing the action, moderator, target, reason, channel, timestamp, and extra details when supplied by the command.
 
-### 🎫 Ticket System
-- `ticket create` - Create a new ticket channel
-- `ticket setup` - Setup a ticket panel
-- `close` - Close the current ticket (ticket channels only)
-- `transcript` - Generate ticket transcript (ticket channels only)
+## 🔐 Discord Permissions
 
-### 💰 Economy Commands
-- `balance [user]` - Check user's coin balance
-- `daily` - Claim daily reward
-- `give <user> <amount>` - Give coins to another user
-- `leaderboard` - Show economy leaderboard
+Grant NovaBot only the permissions needed for the features you enable.
 
-### ⭐ Leveling Commands
-- `rank [user]` - Show user's rank and level
-- `xp [user]` - Show user's XP
+Common permissions include:
 
-### 👑 Admin Commands
-- `role <user> <role>` - Give or remove a role from user
-- `setup <type>` - Setup bot features (welcome/tickets/economy)
-
-### Examples
-
-```
-!ping
-,help
-.set mykey myvalue
-.get mykey
-.kick @user Bad behavior
-.ban @user Spamming
-.8ball Will I win the lottery?
-.roll 20
-.ticket create
-.close
-.balance
-.rank @user
-.role @user Moderator
-```
-
-## Storage
-
-### JSON Storage (Default)
-
-- Data is stored in `bot_data.json`
-- Automatic saving on changes
-- Human-readable format
-
-### Database Storage
-
-- Requires `--features database` flag
-- Uses SQLite by default
-- More scalable for larger datasets
-- Includes dedicated tables for tickets, warnings, levels, and economy
-- Configure with `DATABASE_URL` environment variable
-
-## Development
-
-### Project Structure
-
-```
-src/
-├── main.rs              - Main bot entry point and command dispatch
-├── storage.rs           - Storage abstraction (JSON/SQLite)
-└── commands/
-    ├── mod.rs           - Command trait definition
-    ├── moderation/      - Moderation commands (kick, ban, mute, etc.)
-    ├── economy/         - Economy commands (balance, daily, gamble, etc.)
-    ├── fun/             - Fun commands (8ball, roll, coinflip, etc.)
-    ├── utility/         - Utility commands (avatar, userinfo, clear, etc.)
-    ├── tickets/         - Ticket system commands
-    ├── leveling/        - Leveling commands (rank, xp)
-    ├── admin/           - Admin commands (role, setup, poll, etc.)
-    ├── social/          - Social commands (profile, rep, love, ship)
-    └── custom/          - Custom command system
-```
-
-### Adding New Commands
-
-To add a new command:
-
-1. Choose the appropriate category folder under `src/commands/`
-2. Create a new command struct (e.g., `pub struct NewCommand;`)
-3. Implement the `Command` trait with `#[async_trait]` attribute
-4. Register the command in `src/main.rs` in the command dispatch match statement
-5. Update the help text if needed
-6. Test the command functionality
-
-Example:
-```rust
-// In src/commands/fun/fun.rs
-pub struct NewCommand;
-
-#[async_trait]
-impl Command for NewCommand {
-    async fn execute(&self, ctx: Context, msg: Message, args: Vec<&str>, _storage: Arc<Mutex<Storage>>) {
-        // Command implementation
-    }
-}
-```
-
-### Database Schema (when using database feature)
-
-The database includes these tables:
-- `bot_data` - General key-value storage
-- `tickets` - Ticket information
-- `warnings` - User warnings
-- `levels` - User XP and levels
-- `economy` - User coin balances
-
-### Testing
-
-The bot can be tested by:
-1. Running it with `cargo run`
-2. Inviting it to a test Discord server
-3. Sending commands with supported prefixes
-4. Creating tickets and testing moderation features
-
-## Troubleshooting
-
-- **Bot doesn't respond**: Check that the bot token is correct and the bot has proper permissions
-- **Storage errors**: Ensure the bot has write permissions in its directory
-- **Database errors**: Make sure the `database` feature is enabled when using database storage
-- **Permission errors**: Ensure the bot has the necessary Discord permissions (Manage Channels, Manage Roles, Kick/Ban members, etc.)
-- **Ticket system**: Create a "Muted" role first for mute commands to work properly
-
-## Required Discord Permissions
-
-For full functionality, the bot needs:
 - View Channels
 - Send Messages
+- Embed Links
 - Read Message History
-- Manage Channels (for ticket system)
-- Manage Roles (for role commands)
+- Manage Messages
 - Kick Members
 - Ban Members
-- Manage Messages (for clear command)
+- Moderate Members, if using Discord timeouts
+- Connect and Speak, for music
+- Manage Channels, for ticket systems
+- Manage Roles, for role management
 
-## License
+Additional permissions or gateway intents may be required for specific commands.
 
-This project is open source and available for modification.
+## 🧰 Technology Stack
+
+- **Rust** — Main programming language
+- **Serenity** — Discord API library
+- **Songbird** — Voice and audio playback
+- **Tokio** — Asynchronous runtime
+- **Serde / JSON** — Data serialisation and storage
+- **FFmpeg / yt-dlp** — Audio processing and media extraction
+
+## 🗂️ Project Structure
+
+The current project is organised into modules for commands, events, storage, and dashboard functionality. Exact file names may vary as the project develops.
+
+```text
+src/
+├── main.rs
+├── commands/
+│   ├── moderation/
+│   ├── music/
+│   └── server/
+├── dashboard/
+├── events/
+└── storage/
+```
+
+## 🛠️ Troubleshooting
+
+**Bot doesn't respond**
+- Check `DISCORD_TOKEN` in `.env`.
+- Confirm the bot is online and invited to the server.
+- Check the enabled intents and command prefixes.
+
+**Music doesn't play**
+- Verify that FFmpeg and `yt-dlp` are available to the bot process.
+- Check the terminal for Songbird playback errors.
+- Some YouTube URLs or audio streams may fail because of external service restrictions.
+
+**Embeds don't appear**
+- Ensure NovaBot has the **Embed Links** permission in the target channel.
+
+**Moderation logs don't appear**
+- Make sure logging is enabled and a valid logging channel is configured.
+- Ensure the bot can view the channel and send embeds.
+
+**Storage errors**
+- Check that NovaBot can write to its data directory.
+- Inspect the terminal output for JSON parsing or file permission errors.
+
+## 🔒 Security
+
+- Keep bot tokens and credentials private.
+- Use environment variables for secrets.
+- Check moderator permissions before executing moderation actions.
+- Avoid logging sensitive credentials or private information.
+
+## 📜 License
+
+Add your chosen licence here, such as MIT, Apache-2.0, or a proprietary licence, depending on how you want others to use and distribute NovaBot.
+
+---
+
+**NovaBot** — A Rust-powered Discord bot for communities, moderation, music, and server management.
