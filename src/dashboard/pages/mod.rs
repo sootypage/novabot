@@ -7,3 +7,6 @@ pub mod moderation;
 pub mod welcome;
 pub mod verification;
 pub mod commands;
+pub mod notifications;
+pub mod security;
+pub mod economy;

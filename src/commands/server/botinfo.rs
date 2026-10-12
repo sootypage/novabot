@@ -1,100 +1,132 @@
 use serenity::{
+    builder::{CreateEmbed, CreateMessage},
     model::channel::Message,
     prelude::*,
 };
-use std::time::Duration;
+
+use std::time::SystemTime;
+
+pub struct BotStats {
+    pub start_time: SystemTime,
+}
+
+impl TypeMapKey for BotStats {
+    type Value = std::sync::Arc<BotStats>;
+}
 
 pub async fn execute(ctx: &Context, msg: &Message, _args: &[&str]) {
     let bot_user = match ctx.http.get_current_user().await {
         Ok(user) => user,
         Err(error) => {
-            eprintln!("Failed to get bot information: {:?}", error);
+            eprintln!("[BotInfo] Failed to fetch bot user: {:?}", error);
+
+            let embed = CreateEmbed::new()
+                .title("❌ Error")
+                .description("I couldn't retrieve the bot information.")
+                .color(0xED4245);
 
             let _ = msg
                 .channel_id
-                .say(&ctx.http, "❌ I couldn't get the bot information.")
+                .send_message(&ctx.http, CreateMessage::new().add_embed(embed))
                 .await;
-
             return;
         }
     };
 
-    let guild_count = ctx.cache.guilds().len();
+    let guild_ids = ctx.cache.guilds();
+    let guild_count = guild_ids.len();
 
     let mut total_members = 0usize;
 
-    for guild_id in ctx.cache.guilds() {
+    for guild_id in guild_ids {
         if let Some(guild) = ctx.cache.guild(guild_id) {
             total_members += guild.member_count as usize;
         }
     }
 
-    // The bot process uptime is stored by the process.
-    // For now this displays the time since the current command started.
-    // We can add a proper global uptime system later.
-    let uptime = Duration::from_secs(0);
+    // Calculate uptime
+    let uptime = {
+        let data = ctx.data.read().await;
+        if let Some(stats) = data.get::<BotStats>() {
+            let duration = stats.start_time.elapsed().unwrap_or_default();
+            let seconds = duration.as_secs();
+            let minutes = seconds / 60;
+            let hours = minutes / 60;
+            let days = hours / 24;
 
-    let response = format!(
-        "🤖 **Bot Information**\n\n\
-         **Bot:** {}\n\
-         **Bot ID:** `{}`\n\
-         **Version:** `0.1.0`\n\
-         **Servers:** `{}`\n\
-         **Cached Members:** `{}`\n\
-         **Uptime:** `{}`\n\n\
-         **🛡️ Features**\n\
-         • Moderation commands\n\
-         • Warning system\n\
-         • Server information\n\
-         • User information\n\
-         • Music system\n\
-         • Persistent server storage\n\n\
-         **🎵 Music**\n\
-         • Play\n\
-         • Pause / Resume\n\
-         • Skip\n\
-         • Queue\n\
-         • Volume\n\
-         • Playlists\n\n\
-         **⚙️ Prefixes**\n\
-         `!` `,` `.` `?`",
-        bot_user.name,
-        bot_user.id.get(),
-        guild_count,
-        total_members,
-        format_duration(uptime),
-    );
+            if days > 0 {
+                format!("{}d {}h {}m {}s", days, hours % 24, minutes % 60, seconds % 60)
+            } else if hours > 0 {
+                format!("{}h {}m {}s", hours, minutes % 60, seconds % 60)
+            } else if minutes > 0 {
+                format!("{}m {}s", minutes, seconds % 60)
+            } else {
+                format!("{}s", seconds)
+            }
+        } else {
+            "Unknown".to_string()
+        }
+    };
 
-    let _ = msg
+    let embed = CreateEmbed::new()
+        .title("🤖 NovaBot Information")
+        .description("Your server companion for moderation, music and more.")
+        .thumbnail(bot_user.face())
+        .field("🤖 Bot", bot_user.name.clone(), true)
+        .field("🆔 Bot ID", format!("`{}`", bot_user.id.get()), true)
+        .field("📦 Version", "`0.1.0`", true)
+        .field("🌐 Servers", guild_count.to_string(), true)
+        .field("👥 Cached Members", total_members.to_string(), true)
+        .field("⏱️ Uptime", uptime, true)
+        .field(
+            "🛡️ Moderation",
+            "• Ban, kick and unban\n\
+             • Warnings and warning history\n\
+             • Server settings",
+            true,
+        )
+        .field(
+            "🎵 Music",
+            "• Play songs and playlists\n\
+             • Pause, resume and skip\n\
+             • Queue and now playing\n\
+             • Volume controls",
+            true,
+        )
+        .field(
+            "💰 Economy",
+            "• Balances and payments\n\
+             • Daily rewards and work\n\
+             • Deposits and withdrawals\n\
+             • Leaderboard",
+            true,
+        )
+        .field(
+            "📊 Leveling",
+            "• XP and leveling system\n\
+             • Rank cards\n\
+             • Level up notifications",
+            true,
+        )
+        .field(
+            "🔒 Security",
+            "• Anti-raid, anti-spam, anti-nuke\n\
+             • Scam image detection\n\
+             • Link and word blocking",
+            true,
+        )
+        .field("⌨️ Prefixes", "`!` `,` `.` `?`", false)
+        .color(0x5865F2)
+        .footer(serenity::builder::CreateEmbedFooter::new(
+            format!("Requested by {}", msg.author.name),
+        ))
+        .timestamp(serenity::model::Timestamp::now());
+
+    if let Err(error) = msg
         .channel_id
-        .say(&ctx.http, response)
-        .await;
-}
-
-fn format_duration(duration: Duration) -> String {
-    let total_seconds = duration.as_secs();
-
-    let days = total_seconds / 86_400;
-    let hours = (total_seconds % 86_400) / 3_600;
-    let minutes = (total_seconds % 3_600) / 60;
-    let seconds = total_seconds % 60;
-
-    if days > 0 {
-        format!(
-            "{}d {}h {}m {}s",
-            days, hours, minutes, seconds
-        )
-    } else if hours > 0 {
-        format!(
-            "{}h {}m {}s",
-            hours, minutes, seconds
-        )
-    } else if minutes > 0 {
-        format!(
-            "{}m {}s",
-            minutes, seconds
-        )
-    } else {
-        format!("{}s", seconds)
+        .send_message(&ctx.http, CreateMessage::new().add_embed(embed))
+        .await
+    {
+        eprintln!("[BotInfo] Failed to send embed: {:?}", error);
     }
 }

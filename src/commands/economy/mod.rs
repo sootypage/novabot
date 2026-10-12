@@ -1,0 +1,11 @@
+pub mod balance;
+pub mod pay;
+pub mod daily;
+pub mod work;
+pub mod deposit;
+pub mod withdraw;
+pub mod leaderboard;
+pub mod storage;
+pub mod gamble;
+pub mod give;
+pub mod steal;

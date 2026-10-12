@@ -1,6 +1,10 @@
+mod ai;
 mod commands;
 mod dashboard;
 mod events;
+mod leveling;
+mod notifications;
+mod security;
 mod storage;
 
 use anyhow::Result;
@@ -16,92 +20,108 @@ use serenity::{
 };
 
 use songbird::SerenityInit;
-
 use std::env;
+use std::sync::Arc;
 
 use crate::commands::server::commands::CommandSettings;
+use crate::commands::server::botinfo::BotStats;
+use crate::leveling::storage as leveling_storage;
+use crate::notifications::NotificationManager;
+use crate::security::SecurityManager;
+
+use std::time::SystemTime;
 
 struct Handler;
 
 #[async_trait]
 impl EventHandler for Handler {
-    async fn ready(
-        &self,
-        _ctx: Context,
-        ready: Ready,
-    ) {
+    async fn ready(&self, _ctx: Context, ready: Ready) {
         println!("=================================");
         println!("Discord bot is connected!");
-        println!(
-            "Logged in as: {}",
-            ready.user.name
-        );
+        println!("Logged in as: {}", ready.user.name);
         println!("Bot is ready.");
         println!("=================================");
     }
 
-    async fn guild_member_addition(
-        &self,
-        ctx: Context,
-        member: Member,
-    ) {
-        events::greeting::member_joined(
-            &ctx,
-            &member,
-        )
-        .await;
+    async fn guild_member_addition(&self, ctx: Context, member: Member) {
+        events::greeting::member_joined(&ctx, &member).await;
     }
 
-    async fn message(
-        &self,
-        ctx: Context,
-        msg: Message,
-    ) {
+    async fn message(&self, ctx: Context, msg: Message) {
         if msg.author.bot {
             return;
         }
 
-        let prefixes = [
-            "!",
-            ",",
-            ".",
-            "?",
-        ];
+        // Award XP for messages
+        if let Some(_guild_id) = msg.guild_id {
+            let user_id = msg.author.id.get();
+            let mut user_data = leveling_storage::load_user(user_id);
+
+            // Check cooldown (1 minute between XP gains)
+            let now = chrono::Utc::now().timestamp();
+            if let Some(last_gain) = user_data.last_xp_gain {
+                if now - last_gain >= 60 {
+                    // Award 10-25 XP per message
+                    let xp_gain = (rand::random::<u64>() % 16) + 10;
+                    user_data.xp += xp_gain;
+                    user_data.messages += 1;
+                    user_data.last_xp_gain = Some(now);
+
+                    // Check for level up
+                    let old_level = leveling_storage::level_from_xp(user_data.xp - xp_gain);
+                    let new_level = leveling_storage::level_from_xp(user_data.xp);
+
+                    leveling_storage::save_user(user_id, &user_data);
+
+                    if new_level > old_level {
+                        let _ = msg.channel_id.say(
+                            &ctx.http,
+                            format!("🎉 <@{}> leveled up to **Level {}**!", user_id, new_level),
+                        ).await;
+                    }
+                }
+            } else {
+                // First message - award XP
+                let xp_gain = (rand::random::<u64>() % 16) + 10;
+                user_data.xp += xp_gain;
+                user_data.messages += 1;
+                user_data.last_xp_gain = Some(now);
+                leveling_storage::save_user(user_id, &user_data);
+            }
+        }
+
+        if let Err(e) = security::handler::handle_message(&ctx, &msg).await {
+            eprintln!("Security handler error: {:?}", e);
+        }
+
+        let prefixes = ["!", ",", ".", "?"];
 
         let prefix = match prefixes
             .iter()
-            .find(|prefix| {
-                msg.content
-                    .starts_with(*prefix)
-            })
+            .find(|prefix| msg.content.starts_with(**prefix))
         {
             Some(prefix) => *prefix,
-
-            None => return,
+            None => {
+                // Handle mentions and ordinary messages in the AI channel.
+                ai::handle_message(&ctx, &msg).await;
+                return;
+            }
         };
 
-        let command_content =
-            msg.content[prefix.len()..]
-                .trim();
+        let command_content = msg.content[prefix.len()..].trim();
 
         if command_content.is_empty() {
             return;
         }
 
-        let mut parts =
-            command_content
-                .split_whitespace();
+        let mut parts = command_content.split_whitespace();
 
-        let command_name =
-            match parts.next() {
-                Some(command) =>
-                    command.to_lowercase(),
+        let command_name = match parts.next() {
+            Some(command) => command.to_lowercase(),
+            None => return,
+        };
 
-                None => return,
-            };
-
-        let args: Vec<&str> =
-            parts.collect();
+        let args: Vec<&str> = parts.collect();
 
         println!(
             "Command received: {}{} {:?} | Server: {:?} | User: {}",
@@ -112,30 +132,18 @@ impl EventHandler for Handler {
             msg.author.name
         );
 
-        // -------------------------
-        // SERVER COMMAND SETTINGS
-        // -------------------------
+        // Check whether this command is enabled for this server.
+        if let Some(guild_id) = msg.guild_id {
+            let settings = CommandSettings::load(guild_id.get());
 
-        if let Some(guild_id) =
-            msg.guild_id
-        {
-            let settings =
-                CommandSettings::load(
-                    guild_id.get(),
-                );
-
-            if !settings.is_enabled(
-                &command_name,
-            ) {
+            if !settings.is_enabled(&command_name) {
                 let _ = msg
                     .channel_id
                     .say(
                         &ctx.http,
                         format!(
-                            "❌ The `{}{}`
-command has been disabled on this server.",
-                            prefix,
-                            command_name
+                            "❌ The `{}{}` command has been disabled on this server.",
+                            prefix, command_name
                         ),
                     )
                     .await;
@@ -144,222 +152,214 @@ command has been disabled on this server.",
             }
         }
 
-        // -------------------------
-        // COMMANDS
-        // -------------------------
-
         match command_name.as_str() {
+            // AI
+            "ai" => {
+                ai::execute_command(&ctx, &msg, &args).await;
+            }
+
+            // Moderation
             "ban" => {
-                commands::moderation::ban::execute(
-                    &ctx,
-                    &msg,
-                    &args,
-                )
-                .await;
+                commands::moderation::ban::execute(&ctx, &msg, &args).await;
             }
-
             "kick" => {
-                commands::moderation::kick::execute(
-                    &ctx,
-                    &msg,
-                    &args,
-                )
-                .await;
+                commands::moderation::kick::execute(&ctx, &msg, &args).await;
             }
-
             "unban" => {
-                commands::moderation::unban::execute(
-                    &ctx,
-                    &msg,
-                    &args,
-                )
-                .await;
+                commands::moderation::unban::execute(&ctx, &msg, &args).await;
             }
-
             "warn" => {
-                commands::moderation::warn::execute(
-                    &ctx,
-                    &msg,
-                    &args,
-                )
-                .await;
+                commands::moderation::warn::execute(&ctx, &msg, &args).await;
             }
-
             "warnings" => {
-                commands::moderation::warnings::execute(
-                    &ctx,
-                    &msg,
-                    &args,
-                )
-                .await;
+                commands::moderation::warnings::execute(&ctx, &msg, &args).await;
             }
 
+            // Server
             "help" => {
-                commands::server::help::execute(
-                    &ctx,
-                    &msg,
-                    &args,
-                )
-                .await;
+                commands::server::help::execute(&ctx, &msg, &args).await;
             }
-
             "ping" => {
-                commands::server::ping::execute(
-                    &ctx,
-                    &msg,
-                    &args,
-                )
-                .await;
+                commands::server::ping::execute(&ctx, &msg, &args).await;
             }
-
-            "serverinfo"
-            | "server-info" => {
-                commands::server::serverinfo::execute(
-                    &ctx,
-                    &msg,
-                    &args,
-                )
-                .await;
+            "serverinfo" | "server-info" => {
+                commands::server::serverinfo::execute(&ctx, &msg, &args).await;
             }
-
-            "userinfo"
-            | "user-info" => {
-                commands::server::userinfo::execute(
-                    &ctx,
-                    &msg,
-                    &args,
-                )
-                .await;
+            "userinfo" | "user-info" => {
+                commands::server::userinfo::execute(&ctx, &msg, &args).await;
             }
-
-            "botinfo"
-            | "bot-info" => {
-                commands::server::botinfo::execute(
-                    &ctx,
-                    &msg,
-                    &args,
-                )
-                .await;
+            "botinfo" | "bot-info" => {
+                commands::server::botinfo::execute(&ctx, &msg, &args).await;
             }
-
             "settings" => {
-                commands::server::settings::execute(
-                    &ctx,
-                    &msg,
-                    &args,
-                )
-                .await;
+                commands::server::settings::execute(&ctx, &msg, &args).await;
             }
-
             "verify" => {
-                commands::server::verify::execute(
-                    &ctx,
-                    &msg,
-                    &args,
-                )
-                .await;
+                commands::server::verify::execute(&ctx, &msg, &args).await;
             }
 
+            // Security
+            "security" => {
+                if let Some(guild_id) = msg.guild_id {
+                    let settings = CommandSettings::load(guild_id.get());
+                    if settings.is_enabled("security") {
+                        if let Err(e) = security::commands::execute(&ctx, &msg, &args).await {
+                            eprintln!("Security command error: {:?}", e);
+                        }
+                    } else {
+                        let _ = msg
+                            .channel_id
+                            .say(
+                                &ctx.http,
+                                format!(
+                                    "❌ The `{}{}` command has been disabled on this server.",
+                                    prefix, command_name
+                                ),
+                            )
+                            .await;
+                    }
+                } else {
+                    if let Err(e) = security::commands::execute(&ctx, &msg, &args).await {
+                        eprintln!("Security command error: {:?}", e);
+                    }
+                }
+            }
+
+            // Music
             "join" => {
-                commands::music::join::execute(
-                    &ctx,
-                    &msg,
-                    &args,
-                )
-                .await;
+                commands::music::join::execute(&ctx, &msg, &args).await;
             }
-
             "leave" => {
-                commands::music::leave::execute(
-                    &ctx,
-                    &msg,
-                    &args,
-                )
-                .await;
+                commands::music::leave::execute(&ctx, &msg, &args).await;
             }
-
             "play" => {
-                commands::music::play::execute(
-                    &ctx,
-                    &msg,
-                    &args,
-                )
-                .await;
+                commands::music::play::execute(&ctx, &msg, &args).await;
             }
-
             "skip" => {
-                commands::music::skip::execute(
-                    &ctx,
-                    &msg,
-                    &args,
-                )
-                .await;
+                commands::music::skip::execute(&ctx, &msg, &args).await;
             }
-
             "pause" => {
-                commands::music::pause::execute(
-                    &ctx,
-                    &msg,
-                    &args,
-                )
-                .await;
+                commands::music::pause::execute(&ctx, &msg, &args).await;
             }
-
             "resume" => {
-                commands::music::resume::execute(
-                    &ctx,
-                    &msg,
-                    &args,
-                )
-                .await;
+                commands::music::resume::execute(&ctx, &msg, &args).await;
             }
-
             "stop" => {
-                commands::music::stop::execute(
-                    &ctx,
-                    &msg,
-                    &args,
-                )
-                .await;
+                commands::music::stop::execute(&ctx, &msg, &args).await;
             }
-
             "queue" => {
-                commands::music::queue::execute(
-                    &ctx,
-                    &msg,
-                    &args,
-                )
-                .await;
+                commands::music::queue::execute(&ctx, &msg, &args).await;
             }
-
-            "nowplaying"
-            | "now-playing"
-            | "np" => {
-                commands::music::nowplaying::execute(
-                    &ctx,
-                    &msg,
-                    &args,
-                )
-                .await;
+            "nowplaying" | "now-playing" | "np" => {
+                commands::music::nowplaying::execute(&ctx, &msg, &args).await;
             }
-
-            "volume"
-            | "vol" => {
-                commands::music::volume::execute(
-                    &ctx,
-                    &msg,
-                    &args,
-                )
-                .await;
+            "volume" | "vol" => {
+                commands::music::volume::execute(&ctx, &msg, &args).await;
             }
-
             "playlist" => {
-                commands::music::playlist::execute(
-                    &ctx,
-                    &msg,
-                    &args,
-                )
-                .await;
+                commands::music::playlist::execute(&ctx, &msg, &args).await;
+            }
+
+            // Economy
+            "balance" | "bal" => {
+                commands::economy::balance::execute(&ctx, &msg, &args).await;
+            }
+            "pay" => {
+                commands::economy::pay::execute(&ctx, &msg, &args).await;
+            }
+            "daily" => {
+                commands::economy::daily::execute(&ctx, &msg, &args).await;
+            }
+            "work" => {
+                commands::economy::work::execute(&ctx, &msg, &args).await;
+            }
+            "deposit" => {
+                commands::economy::deposit::execute(&ctx, &msg, &args).await;
+            }
+            "withdraw" => {
+                commands::economy::withdraw::execute(&ctx, &msg, &args).await;
+            }
+            "leaderboard" | "richest" => {
+                commands::economy::leaderboard::execute(&ctx, &msg, &args).await;
+            }
+            "gamble" => {
+                commands::economy::gamble::execute(&ctx, &msg, &args).await;
+            }
+            "give" => {
+                commands::economy::give::execute(&ctx, &msg, &args).await;
+            }
+            "steal" => {
+                commands::economy::steal::execute(&ctx, &msg, &args).await;
+            }
+
+            // Leveling
+            "rank" => {
+                if let Some(guild_id) = msg.guild_id {
+                    let settings = CommandSettings::load(guild_id.get());
+                    if settings.is_enabled("rank") {
+                        leveling::commands::execute_rank(&ctx, &msg, &args).await;
+                    } else {
+                        let _ = msg
+                            .channel_id
+                            .say(
+                                &ctx.http,
+                                format!(
+                                    "❌ The `{}{}` command has been disabled on this server.",
+                                    prefix, command_name
+                                ),
+                            )
+                            .await;
+                    }
+                } else {
+                    leveling::commands::execute_rank(&ctx, &msg, &args).await;
+                }
+            }
+            "level" => {
+                if let Some(guild_id) = msg.guild_id {
+                    let settings = CommandSettings::load(guild_id.get());
+                    if settings.is_enabled("level") {
+                        leveling::commands::execute_level(&ctx, &msg, &args).await;
+                    } else {
+                        let _ = msg
+                            .channel_id
+                            .say(
+                                &ctx.http,
+                                format!(
+                                    "❌ The `{}{}` command has been disabled on this server.",
+                                    prefix, command_name
+                                ),
+                            )
+                            .await;
+                    }
+                } else {
+                    leveling::commands::execute_level(&ctx, &msg, &args).await;
+                }
+            }
+            "xpleaderboard" => {
+                if let Some(guild_id) = msg.guild_id {
+                    let settings = CommandSettings::load(guild_id.get());
+                    if settings.is_enabled("xpleaderboard") {
+                        leveling::commands::execute_xpleaderboard(&ctx, &msg, &args).await;
+                    } else {
+                        let _ = msg
+                            .channel_id
+                            .say(
+                                &ctx.http,
+                                format!(
+                                    "❌ The `{}{}` command has been disabled on this server.",
+                                    prefix, command_name
+                                ),
+                            )
+                            .await;
+                    }
+                } else {
+                    leveling::commands::execute_xpleaderboard(&ctx, &msg, &args).await;
+                }
+            }
+
+            // Reuse your existing help command.
+            "economy" => {
+                commands::server::help::execute(&ctx, &msg, &args).await;
             }
 
             _ => {}
@@ -367,59 +367,85 @@ command has been disabled on this server.",
     }
 }
 
-#[tokio::main]
-async fn main() -> Result<()> {
-    println!(
-        "Starting Discord bot..."
-    );
+fn main() -> Result<()> {
+    println!("Starting bot...");
 
     dotenv::dotenv().ok();
 
-    let token =
-        env::var("DISCORD_TOKEN")
-            .expect(
-                "DISCORD_TOKEN environment variable is not set."
-            );
+    let token = env::var("DISCORD_TOKEN")
+        .expect("DISCORD_TOKEN environment variable is not set.");
 
-    let intents =
-        GatewayIntents::GUILDS
+    let intents = GatewayIntents::GUILDS
         | GatewayIntents::GUILD_MESSAGES
         | GatewayIntents::MESSAGE_CONTENT
         | GatewayIntents::GUILD_MEMBERS
         | GatewayIntents::GUILD_VOICE_STATES;
 
-    tokio::spawn(async {
-        if let Err(error) =
-            dashboard::start().await
-        {
-            eprintln!(
-                "Dashboard error: {:?}",
-                error
-            );
-        }
+    // Load security images in blocking context before async runtime
+    let security_manager = Arc::new(SecurityManager::new());
+    security_manager.load_reference_images();
+
+    // Track bot start time for uptime
+    let bot_stats = Arc::new(BotStats {
+        start_time: SystemTime::now(),
     });
 
-    let mut client =
-        Client::builder(
-            &token,
-            intents,
-        )
-        .event_handler(Handler)
-        .register_songbird()
-        .await?;
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?
+        .block_on(async move {
+            tokio::spawn(async {
+                if let Err(error) = dashboard::start().await {
+                    eprintln!("Dashboard error: {:?}", error);
+                }
+            });
 
-    println!(
-        "Connecting to Discord..."
-    );
+            let mut client = Client::builder(&token, intents)
+                .event_handler(Handler)
+                .register_songbird()
+                .await?;
 
-    if let Err(error) =
-        client.start().await
-    {
-        eprintln!(
-            "Discord client error: {:?}",
-            error
-        );
-    }
+            let notification_manager = NotificationManager::new();
+            let notification_manager_clone = notification_manager.clone();
+            let notification_manager_clone2 = notification_manager.clone();
 
-    Ok(())
+            let http = client.http.clone();
+            tokio::spawn(async move {
+                notification_manager.start(http).await;
+            });
+
+            tokio::spawn(async move {
+                let mut interval = tokio::time::interval(std::time::Duration::from_secs(300));
+                loop {
+                    interval.tick().await;
+                    let guilds: Vec<u64> = notification_manager_clone.settings.read().await.keys().copied().collect();
+                    for guild_id in guilds {
+                        notification_manager_clone.load_settings(guild_id).await;
+                    }
+                }
+            });
+
+            tokio::spawn(async move {
+                let mut interval = tokio::time::interval(std::time::Duration::from_secs(3600));
+                loop {
+                    interval.tick().await;
+                    notification_manager_clone2.duplicate_tracker.cleanup_old_entries().await;
+                }
+            });
+
+            // Insert security manager and bot stats into client data
+            {
+                let mut data = client.data.write().await;
+                data.insert::<SecurityManager>(security_manager.clone());
+                data.insert::<BotStats>(bot_stats);
+            }
+
+            println!("Connecting to Discord...");
+
+            if let Err(error) = client.start().await {
+                eprintln!("Discord client error: {:?}", error);
+            }
+
+            Ok::<(), anyhow::Error>(())
+        })
 }

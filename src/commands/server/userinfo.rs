@@ -1,4 +1,5 @@
 use serenity::{
+    builder::{CreateEmbed, CreateMessage},
     model::{
         channel::Message,
         id::UserId,
@@ -10,20 +11,19 @@ pub async fn execute(ctx: &Context, msg: &Message, args: &[&str]) {
     let guild_id = match msg.guild_id {
         Some(id) => id,
         None => {
+            let embed = CreateEmbed::new()
+                .title("❌ Server Only")
+                .description("This command can only be used inside a server.")
+                .color(0xED4245);
+
             let _ = msg
                 .channel_id
-                .say(
-                    &ctx.http,
-                    "❌ This command can only be used in a server.",
-                )
+                .send_message(&ctx.http, CreateMessage::new().add_embed(embed))
                 .await;
-
             return;
         }
     };
 
-    // If no user was provided, show information about the user
-    // who used the command.
     let user_id = match args.first() {
         Some(input) => {
             let cleaned = input
@@ -33,55 +33,56 @@ pub async fn execute(ctx: &Context, msg: &Message, args: &[&str]) {
 
             match cleaned.parse::<u64>() {
                 Ok(id) => UserId::new(id),
-
                 Err(_) => {
+                    let embed = CreateEmbed::new()
+                        .title("❌ Invalid User")
+                        .description("Usage: `!userinfo [@user]`")
+                        .color(0xED4245);
+
                     let _ = msg
                         .channel_id
-                        .say(
+                        .send_message(
                             &ctx.http,
-                            "❌ Invalid user ID or mention.\n\n\
-                             Usage: `!userinfo [@user]`",
+                            CreateMessage::new().add_embed(embed),
                         )
                         .await;
-
                     return;
                 }
             }
         }
-
         None => msg.author.id,
     };
 
     let user = match user_id.to_user(&ctx.http).await {
         Ok(user) => user,
-
         Err(error) => {
-            eprintln!("Failed to get user information: {:?}", error);
+            eprintln!("[UserInfo] Failed to fetch user: {:?}", error);
+
+            let embed = CreateEmbed::new()
+                .title("❌ User Not Found")
+                .description("I couldn't retrieve that user's information.")
+                .color(0xED4245);
 
             let _ = msg
                 .channel_id
-                .say(
-                    &ctx.http,
-                    "❌ I couldn't find that user.",
-                )
+                .send_message(&ctx.http, CreateMessage::new().add_embed(embed))
                 .await;
-
             return;
         }
     };
 
     let member = match guild_id.member(&ctx.http, user_id).await {
         Ok(member) => member,
-
         Err(_) => {
+            let embed = CreateEmbed::new()
+                .title("❌ Member Not Found")
+                .description("That user is not a member of this server.")
+                .color(0xED4245);
+
             let _ = msg
                 .channel_id
-                .say(
-                    &ctx.http,
-                    "❌ That user is not a member of this server.",
-                )
+                .send_message(&ctx.http, CreateMessage::new().add_embed(embed))
                 .await;
-
             return;
         }
     };
@@ -107,26 +108,32 @@ pub async fn execute(ctx: &Context, msg: &Message, args: &[&str]) {
         .clone()
         .unwrap_or_else(|| user.name.clone());
 
-    let response = format!(
-        "👤 **User Information**\n\n\
-         **Username:** {}\n\
-         **Display Name:** {}\n\
-         **Nickname:** {}\n\
-         **User ID:** `{}`\n\
-         **Account Created:** {}\n\
-         **Joined Server:** {}\n\
-         **Bot:** {}\n",
-        user.name,
-        display_name,
-        nickname,
-        user.id.get(),
-        created_at,
-        joined_at,
-        if user.bot { "Yes" } else { "No" },
-    );
+    let embed = CreateEmbed::new()
+        .title("👤 User Information")
+        .description(format!("Information for **{}**", display_name))
+        .thumbnail(user.face())
+        .field("👤 Username", user.name.clone(), true)
+        .field("✨ Display Name", display_name, true)
+        .field("🏷️ Server Nickname", nickname, true)
+        .field("🆔 User ID", format!("`{}`", user.id.get()), false)
+        .field("📅 Account Created", created_at, false)
+        .field("📥 Joined Server", joined_at, false)
+        .field(
+            "🤖 Bot Account",
+            if user.bot { "Yes" } else { "No" },
+            true,
+        )
+        .color(0x5865F2)
+        .footer(serenity::builder::CreateEmbedFooter::new(
+            format!("Requested by {}", msg.author.name),
+        ))
+        .timestamp(serenity::model::Timestamp::now());
 
-    let _ = msg
+    if let Err(error) = msg
         .channel_id
-        .say(&ctx.http, response)
-        .await;
+        .send_message(&ctx.http, CreateMessage::new().add_embed(embed))
+        .await
+    {
+        eprintln!("[UserInfo] Failed to send embed: {:?}", error);
+    }
 }

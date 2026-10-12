@@ -1,7 +1,7 @@
 use anyhow::{Context, Result};
 
 use axum::{
-    routing::get,
+    routing::{get, post},
     Router,
 };
 
@@ -132,6 +132,53 @@ pub async fn start() -> Result<()> {
             "/server/{guild_id}/commands",
             get(pages::commands::page)
                 .post(pages::commands::save)
+        )
+
+        .route(
+            "/server/{guild_id}/notifications",
+            get(pages::notifications::page)
+                .post(pages::notifications::save)
+        )
+
+        .route(
+            "/server/{guild_id}/notifications/remove/twitch/{streamer_id}",
+            get(pages::notifications::remove_twitch)
+        )
+
+        .route(
+            "/server/{guild_id}/notifications/remove/youtube/{creator_id}",
+            get(pages::notifications::remove_youtube)
+        )
+
+        .route(
+            "/server/{guild_id}/security",
+            get(pages::security::page)
+                .post(pages::security::save)
+        )
+
+        .route(
+            "/server/{guild_id}/security/blocklink",
+            post(pages::security::block_link)
+        )
+
+        .route(
+            "/server/{guild_id}/security/unblocklink/{link}",
+            get(pages::security::unblock_link)
+        )
+
+        .route(
+            "/server/{guild_id}/security/blockword",
+            post(pages::security::block_word)
+        )
+
+        .route(
+            "/server/{guild_id}/security/unblockword/{word}",
+            get(pages::security::unblock_word)
+        )
+
+        .route(
+            "/server/{guild_id}/economy",
+            get(pages::economy::page)
         )
 
         .with_state(state);

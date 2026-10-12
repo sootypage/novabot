@@ -9,11 +9,7 @@ use serde::Deserialize;
 use crate::{
     commands::server::commands::CommandSettings,
     dashboard::{
-        helpers::{
-            bot_is_in_guild,
-            get_session,
-            get_user_guild,
-        },
+        helpers::{bot_is_in_guild, get_session, get_user_guild},
         state::DashboardState,
     },
     storage,
@@ -35,6 +31,7 @@ pub struct CommandsForm {
     pub settings: Option<String>,
 
     pub verify: Option<String>,
+    pub security: Option<String>,
 
     pub join: Option<String>,
     pub leave: Option<String>,
@@ -47,6 +44,22 @@ pub struct CommandsForm {
     pub nowplaying: Option<String>,
     pub volume: Option<String>,
     pub playlist: Option<String>,
+
+    pub balance: Option<String>,
+    pub pay: Option<String>,
+    pub daily: Option<String>,
+    pub work: Option<String>,
+    pub deposit: Option<String>,
+    pub withdraw: Option<String>,
+    pub leaderboard: Option<String>,
+    pub economy: Option<String>,
+    pub gamble: Option<String>,
+    pub give: Option<String>,
+    pub steal: Option<String>,
+
+    pub rank: Option<String>,
+    pub level: Option<String>,
+    pub xpleaderboard: Option<String>,
 }
 
 pub async fn page(
@@ -56,46 +69,29 @@ pub async fn page(
 ) -> Response {
     let session = match get_session(&headers, &state) {
         Some(session) => session,
-        None => {
-            return Redirect::to("/login")
-                .into_response();
-        }
+        None => return Redirect::to("/login").into_response(),
     };
 
     if get_user_guild(&session, &guild_id).is_none() {
         return Html(
-            "<h1>❌ You don't have permission to manage this server.</h1>"
+            "<h1>❌ You don't have permission to manage this server.</h1>",
         )
         .into_response();
     }
 
-    if !bot_is_in_guild(
-        &state,
-        &guild_id,
-    )
-    .await
-    {
-        return Html(
-            "<h1>❌ NovaBot is not installed.</h1>"
-        )
-        .into_response();
+    if !bot_is_in_guild(&state, &guild_id).await {
+        return Html("<h1>❌ NovaBot is not installed.</h1>").into_response();
     }
 
     let id = match guild_id.parse::<u64>() {
         Ok(id) => id,
         Err(_) => {
-            return Html(
-                "<h1>❌ Invalid server ID.</h1>"
-            )
-            .into_response();
+            return Html("<h1>❌ Invalid server ID.</h1>").into_response();
         }
     };
 
     let settings: CommandSettings =
-        match storage::load_json(
-            id,
-            "commands.json",
-        ) {
+        match storage::load_json(id, "commands.json") {
             Ok(Some(settings)) => settings,
             _ => CommandSettings::default(),
         };
@@ -111,288 +107,394 @@ pub async fn page(
     let html = format!(
         r#"
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Commands - NovaBot</title>
 
-<title>Commands - NovaBot</title>
+    <style>
+        * {{
+            box-sizing: border-box;
+        }}
 
-<style>
+        body {{
+            margin: 0;
+            background: #0f172a;
+            color: white;
+            font-family: Arial, sans-serif;
+        }}
 
-body {{
-    margin: 0;
-    background: #0f172a;
-    color: white;
-    font-family: Arial, sans-serif;
-}}
+        .container {{
+            max-width: 950px;
+            margin: 40px auto;
+            padding: 20px;
+        }}
 
-.container {{
-    max-width: 950px;
-    margin: 40px auto;
-    padding: 20px;
-}}
+        .card {{
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 16px;
+            padding: 28px;
+        }}
 
-.card {{
-    background: #1e293b;
-    border: 1px solid #334155;
-    border-radius: 16px;
-    padding: 28px;
-}}
+        .category {{
+            margin-top: 25px;
+            background: #111827;
+            padding: 20px;
+            border-radius: 12px;
+        }}
 
-.category {{
-    margin-top: 25px;
-    background: #111827;
-    padding: 20px;
-    border-radius: 12px;
-}}
+        .command {{
+            padding: 12px 0;
+            border-bottom: 1px solid #334155;
+        }}
 
-.command {{
-    padding: 12px 0;
-    border-bottom: 1px solid #334155;
-}}
+        .command:last-child {{
+            border-bottom: 0;
+        }}
 
-.command:last-child {{
-    border-bottom: 0;
-}}
+        label {{
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 15px;
+        }}
 
-label {{
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}}
+        input[type="checkbox"] {{
+            width: 19px;
+            height: 19px;
+            accent-color: #2563eb;
+            cursor: pointer;
+        }}
 
-button {{
-    margin-top: 25px;
-    padding: 12px 20px;
-    background: #2563eb;
-    color: white;
-    border: 0;
-    border-radius: 8px;
-    cursor: pointer;
-}}
+        button {{
+            margin-top: 25px;
+            padding: 12px 20px;
+            background: #2563eb;
+            color: white;
+            border: 0;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 15px;
+        }}
 
-a {{
-    color: #93c5fd;
-    text-decoration: none;
-}}
+        button:hover {{
+            background: #1d4ed8;
+        }}
 
-</style>
+        a {{
+            color: #93c5fd;
+            text-decoration: none;
+        }}
 
+        a:hover {{
+            text-decoration: underline;
+        }}
+
+        h1 {{
+            margin-bottom: 10px;
+        }}
+
+        .description {{
+            color: #cbd5e1;
+        }}
+
+        @media (max-width: 600px) {{
+            .container {{
+                margin: 10px auto;
+                padding: 10px;
+            }}
+
+            .card {{
+                padding: 16px;
+            }}
+
+            .category {{
+                padding: 14px;
+            }}
+        }}
+    </style>
 </head>
 
 <body>
-
 <div class="container">
-
 <div class="card">
 
-<a href="/server/{}">← Back to Server</a>
+    <a href="/server/{}">← Back to Server</a>
 
-<h1>⚡ Commands</h1>
+    <h1>⚡ NovaBot Commands</h1>
 
-<p>
-Enable or disable commands for this server.
-</p>
+    <p class="description">
+        Enable or disable commands for this server.
+        Unchecked commands will be disabled if the bot's command dispatcher
+        enforces these settings.
+    </p>
 
-<form method="post">
+    <form method="post">
 
-<div class="category">
+        <div class="category">
+            <h2>🛡️ Moderation</h2>
 
-<h2>🛡️ Moderation</h2>
+            <div class="command">
+                <label><span>!ban</span>
+                    <input type="checkbox" name="ban" {}>
+                </label>
+            </div>
 
-<div class="command">
-<label>
-<span>!ban</span>
-<input type="checkbox" name="ban" {}>
-</label>
+            <div class="command">
+                <label><span>!kick</span>
+                    <input type="checkbox" name="kick" {}>
+                </label>
+            </div>
+
+            <div class="command">
+                <label><span>!unban</span>
+                    <input type="checkbox" name="unban" {}>
+                </label>
+            </div>
+
+            <div class="command">
+                <label><span>!warn</span>
+                    <input type="checkbox" name="warn" {}>
+                </label>
+            </div>
+
+            <div class="command">
+                <label><span>!warnings</span>
+                    <input type="checkbox" name="warnings" {}>
+                </label>
+            </div>
+        </div>
+
+        <div class="category">
+            <h2>ℹ️ Server</h2>
+
+            <div class="command">
+                <label><span>!help</span>
+                    <input type="checkbox" name="help" {}>
+                </label>
+            </div>
+
+            <div class="command">
+                <label><span>!ping</span>
+                    <input type="checkbox" name="ping" {}>
+                </label>
+            </div>
+
+            <div class="command">
+                <label><span>!serverinfo</span>
+                    <input type="checkbox" name="serverinfo" {}>
+                </label>
+            </div>
+
+            <div class="command">
+                <label><span>!userinfo</span>
+                    <input type="checkbox" name="userinfo" {}>
+                </label>
+            </div>
+
+            <div class="command">
+                <label><span>!botinfo</span>
+                    <input type="checkbox" name="botinfo" {}>
+                </label>
+            </div>
+
+            <div class="command">
+                <label><span>!settings</span>
+                    <input type="checkbox" name="settings" {}>
+                </label>
+            </div>
+        </div>
+
+        <div class="category">
+            <h2>✅ Verification</h2>
+
+            <div class="command">
+                <label><span>!verify</span>
+                    <input type="checkbox" name="verify" {}>
+                </label>
+            </div>
+        </div>
+
+        <div class="category">
+            <h2>🔒 Security</h2>
+
+            <div class="command">
+                <label><span>!security</span>
+                    <input type="checkbox" name="security" {}>
+                </label>
+            </div>
+        </div>
+
+        <div class="category">
+            <h2>🎵 Music</h2>
+
+            <div class="command">
+                <label><span>!join</span>
+                    <input type="checkbox" name="join" {}>
+                </label>
+            </div>
+
+            <div class="command">
+                <label><span>!leave</span>
+                    <input type="checkbox" name="leave" {}>
+                </label>
+            </div>
+
+            <div class="command">
+                <label><span>!play</span>
+                    <input type="checkbox" name="play" {}>
+                </label>
+            </div>
+
+            <div class="command">
+                <label><span>!skip</span>
+                    <input type="checkbox" name="skip" {}>
+                </label>
+            </div>
+
+            <div class="command">
+                <label><span>!pause</span>
+                    <input type="checkbox" name="pause" {}>
+                </label>
+            </div>
+
+            <div class="command">
+                <label><span>!resume</span>
+                    <input type="checkbox" name="resume" {}>
+                </label>
+            </div>
+
+            <div class="command">
+                <label><span>!stop</span>
+                    <input type="checkbox" name="stop" {}>
+                </label>
+            </div>
+
+            <div class="command">
+                <label><span>!queue</span>
+                    <input type="checkbox" name="queue" {}>
+                </label>
+            </div>
+
+            <div class="command">
+                <label><span>!nowplaying</span>
+                    <input type="checkbox" name="nowplaying" {}>
+                </label>
+            </div>
+
+            <div class="command">
+                <label><span>!volume</span>
+                    <input type="checkbox" name="volume" {}>
+                </label>
+            </div>
+
+            <div class="command">
+                <label><span>!playlist</span>
+                    <input type="checkbox" name="playlist" {}>
+                </label>
+            </div>
+        </div>
+
+        <div class="category">
+            <h2>💰 Economy</h2>
+
+            <div class="command">
+                <label><span>!balance</span>
+                    <input type="checkbox" name="balance" {}>
+                </label>
+            </div>
+
+            <div class="command">
+                <label><span>!pay</span>
+                    <input type="checkbox" name="pay" {}>
+                </label>
+            </div>
+
+            <div class="command">
+                <label><span>!daily</span>
+                    <input type="checkbox" name="daily" {}>
+                </label>
+            </div>
+
+            <div class="command">
+                <label><span>!work</span>
+                    <input type="checkbox" name="work" {}>
+                </label>
+            </div>
+
+            <div class="command">
+                <label><span>!deposit</span>
+                    <input type="checkbox" name="deposit" {}>
+                </label>
+            </div>
+
+            <div class="command">
+                <label><span>!withdraw</span>
+                    <input type="checkbox" name="withdraw" {}>
+                </label>
+            </div>
+
+            <div class="command">
+                <label><span>!leaderboard</span>
+                    <input type="checkbox" name="leaderboard" {}>
+                </label>
+            </div>
+
+            <div class="command">
+                <label><span>!economy</span>
+                    <input type="checkbox" name="economy" {}>
+                </label>
+            </div>
+
+            <div class="command">
+                <label><span>!gamble</span>
+                    <input type="checkbox" name="gamble" {}>
+                </label>
+            </div>
+
+            <div class="command">
+                <label><span>!give</span>
+                    <input type="checkbox" name="give" {}>
+                </label>
+            </div>
+
+            <div class="command">
+                <label><span>!steal</span>
+                    <input type="checkbox" name="steal" {}>
+                </label>
+            </div>
+        </div>
+
+        <div class="category">
+            <h2>📊 Leveling</h2>
+
+            <div class="command">
+                <label><span>!rank</span>
+                    <input type="checkbox" name="rank" {}>
+                </label>
+            </div>
+
+            <div class="command">
+                <label><span>!level</span>
+                    <input type="checkbox" name="level" {}>
+                </label>
+            </div>
+
+            <div class="command">
+                <label><span>!xpleaderboard</span>
+                    <input type="checkbox" name="xpleaderboard" {}>
+                </label>
+            </div>
+        </div>
+
+        <button type="submit">💾 Save Command Settings</button>
+    </form>
+
 </div>
-
-<div class="command">
-<label>
-<span>!kick</span>
-<input type="checkbox" name="kick" {}>
-</label>
 </div>
-
-<div class="command">
-<label>
-<span>!unban</span>
-<input type="checkbox" name="unban" {}>
-</label>
-</div>
-
-<div class="command">
-<label>
-<span>!warn</span>
-<input type="checkbox" name="warn" {}>
-</label>
-</div>
-
-<div class="command">
-<label>
-<span>!warnings</span>
-<input type="checkbox" name="warnings" {}>
-</label>
-</div>
-
-</div>
-
-<div class="category">
-
-<h2>ℹ️ Server</h2>
-
-<div class="command">
-<label>
-<span>!help</span>
-<input type="checkbox" name="help" {}>
-</label>
-</div>
-
-<div class="command">
-<label>
-<span>!ping</span>
-<input type="checkbox" name="ping" {}>
-</label>
-</div>
-
-<div class="command">
-<label>
-<span>!serverinfo</span>
-<input type="checkbox" name="serverinfo" {}>
-</label>
-</div>
-
-<div class="command">
-<label>
-<span>!userinfo</span>
-<input type="checkbox" name="userinfo" {}>
-</label>
-</div>
-
-<div class="command">
-<label>
-<span>!botinfo</span>
-<input type="checkbox" name="botinfo" {}>
-</label>
-</div>
-
-<div class="command">
-<label>
-<span>!settings</span>
-<input type="checkbox" name="settings" {}>
-</label>
-</div>
-
-</div>
-
-<div class="category">
-
-<h2>🛡️ Verification</h2>
-
-<div class="command">
-<label>
-<span>!verify</span>
-<input type="checkbox" name="verify" {}>
-</label>
-</div>
-
-</div>
-
-<div class="category">
-
-<h2>🎵 Music</h2>
-
-<div class="command">
-<label>
-<span>!join</span>
-<input type="checkbox" name="join" {}>
-</label>
-</div>
-
-<div class="command">
-<label>
-<span>!leave</span>
-<input type="checkbox" name="leave" {}>
-</label>
-</div>
-
-<div class="command">
-<label>
-<span>!play</span>
-<input type="checkbox" name="play" {}>
-</label>
-</div>
-
-<div class="command">
-<label>
-<span>!skip</span>
-<input type="checkbox" name="skip" {}>
-</label>
-</div>
-
-<div class="command">
-<label>
-<span>!pause</span>
-<input type="checkbox" name="pause" {}>
-</label>
-</div>
-
-<div class="command">
-<label>
-<span>!resume</span>
-<input type="checkbox" name="resume" {}>
-</label>
-</div>
-
-<div class="command">
-<label>
-<span>!stop</span>
-<input type="checkbox" name="stop" {}>
-</label>
-</div>
-
-<div class="command">
-<label>
-<span>!queue</span>
-<input type="checkbox" name="queue" {}>
-</label>
-</div>
-
-<div class="command">
-<label>
-<span>!nowplaying</span>
-<input type="checkbox" name="nowplaying" {}>
-</label>
-</div>
-
-<div class="command">
-<label>
-<span>!volume</span>
-<input type="checkbox" name="volume" {}>
-</label>
-</div>
-
-<div class="command">
-<label>
-<span>!playlist</span>
-<input type="checkbox" name="playlist" {}>
-</label>
-</div>
-
-</div>
-
-<button type="submit">
-💾 Save Command Settings
-</button>
-
-</form>
-
-</div>
-
-</div>
-
 </body>
 </html>
 "#,
@@ -413,6 +515,8 @@ Enable or disable commands for this server.
 
         checked(settings.verify),
 
+        checked(settings.security),
+
         checked(settings.join),
         checked(settings.leave),
         checked(settings.play),
@@ -424,6 +528,22 @@ Enable or disable commands for this server.
         checked(settings.nowplaying),
         checked(settings.volume),
         checked(settings.playlist),
+
+        checked(settings.balance),
+        checked(settings.pay),
+        checked(settings.daily),
+        checked(settings.work),
+        checked(settings.deposit),
+        checked(settings.withdraw),
+        checked(settings.leaderboard),
+        checked(settings.economy),
+        checked(settings.gamble),
+        checked(settings.give),
+        checked(settings.steal),
+
+        checked(settings.rank),
+        checked(settings.level),
+        checked(settings.xpleaderboard),
     );
 
     Html(html).into_response()
@@ -437,43 +557,24 @@ pub async fn save(
 ) -> Response {
     let session = match get_session(&headers, &state) {
         Some(session) => session,
-        None => {
-            return Redirect::to("/login")
-                .into_response();
-        }
+        None => return Redirect::to("/login").into_response(),
     };
 
-    if get_user_guild(
-        &session,
-        &guild_id,
-    )
-    .is_none()
-    {
+    if get_user_guild(&session, &guild_id).is_none() {
         return Html(
-            "<h1>❌ You don't have permission to manage this server.</h1>"
+            "<h1>❌ You don't have permission to manage this server.</h1>",
         )
         .into_response();
     }
 
-    if !bot_is_in_guild(
-        &state,
-        &guild_id,
-    )
-    .await
-    {
-        return Html(
-            "<h1>❌ NovaBot is not installed.</h1>"
-        )
-        .into_response();
+    if !bot_is_in_guild(&state, &guild_id).await {
+        return Html("<h1>❌ NovaBot is not installed.</h1>").into_response();
     }
 
     let id = match guild_id.parse::<u64>() {
         Ok(id) => id,
         Err(_) => {
-            return Html(
-                "<h1>❌ Invalid server ID.</h1>"
-            )
-            .into_response();
+            return Html("<h1>❌ Invalid server ID.</h1>").into_response();
         }
     };
 
@@ -504,31 +605,34 @@ pub async fn save(
         nowplaying: form.nowplaying.is_some(),
         volume: form.volume.is_some(),
         playlist: form.playlist.is_some(),
+
+        balance: form.balance.is_some(),
+        pay: form.pay.is_some(),
+        daily: form.daily.is_some(),
+        work: form.work.is_some(),
+        deposit: form.deposit.is_some(),
+        withdraw: form.withdraw.is_some(),
+        leaderboard: form.leaderboard.is_some(),
+        economy: form.economy.is_some(),
+        gamble: form.gamble.is_some(),
+        give: form.give.is_some(),
+        steal: form.steal.is_some(),
+
+        security: form.security.is_some(),
+
+        rank: form.rank.is_some(),
+        level: form.level.is_some(),
+        xpleaderboard: form.xpleaderboard.is_some(),
     };
 
-    if let Err(error) =
-        storage::save_json(
-            id,
-            "commands.json",
-            &settings,
-        )
-    {
-        eprintln!(
-            "Failed to save command settings: {:?}",
-            error
-        );
+    if let Err(error) = storage::save_json(id, "commands.json", &settings) {
+        eprintln!("Failed to save command settings: {:?}", error);
 
         return Html(
-            "<h1>❌ Failed to save command settings.</h1>"
+            "<h1>❌ Failed to save command settings.</h1>",
         )
         .into_response();
     }
 
-    Redirect::to(
-        &format!(
-            "/server/{}/commands",
-            guild_id
-        )
-    )
-    .into_response()
+    Redirect::to(&format!("/server/{}/commands", guild_id)).into_response()
 }
