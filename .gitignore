@@ -1,0 +1,38 @@
+.env
+# Environment variables (keep the example, ignore actual .env)
+.env.local
+.env.*
+!.env.example
+*.pem
+*.key
+/.aws/
+/.codex/
+/.agents/
+
+# Bot data files
+bot_data.json
+bot_data.db
+/storage/
+*.log
+*.sqlite
+*.sqlite3
+*.db-shm
+*.db-wal
+
+# Rust build artifacts
+/target/
+**/*.rs.bk
+*.bak
+*.backup
+*.pdb
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
