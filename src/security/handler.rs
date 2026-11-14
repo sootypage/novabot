@@ -6,6 +6,14 @@ const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
 
 // True means moderation handled the message; stop commands, AI replies and XP.
 pub async fn handle_message(ctx: &Context, msg: &Message) -> Result<bool> {
+    scan(ctx, msg, true).await
+}
+
+pub async fn handle_edit(ctx: &Context, msg: &Message) -> Result<bool> {
+    scan(ctx, msg, false).await
+}
+
+async fn scan(ctx: &Context, msg: &Message, count_spam: bool) -> Result<bool> {
     let Some(guild_id) = msg.guild_id else {
         return Ok(false);
     };
@@ -20,15 +28,64 @@ pub async fn handle_message(ctx: &Context, msg: &Message) -> Result<bool> {
         return Ok(false);
     };
     let settings = manager.load_settings(guild_id.get())?;
-    if settings.exempt_users.contains(&msg.author.id.get())
-        || msg.member.as_ref().is_some_and(|member| {
-            member
-                .roles
-                .iter()
-                .any(|role| settings.exempt_roles.contains(&role.get()))
-        })
+    // A filter must not prevent an authorized manager from changing that filter.
+    if is_security_command(&msg.content)
+        && crate::community::permissions(ctx, guild_id, msg.author.id, msg.channel_id)
+            .await
+            .is_ok_and(|permissions| permissions.manage_guild())
     {
         return Ok(false);
+    }
+    let member_roles = match &msg.member {
+        Some(member) => member.roles.clone(),
+        None => guild_id
+            .member(&ctx.http, msg.author.id)
+            .await
+            .map(|member| member.roles)
+            .unwrap_or_default(),
+    };
+    if settings.exempt_users.contains(&msg.author.id.get())
+        || member_roles
+            .iter()
+            .any(|role| settings.exempt_roles.contains(&role.get()))
+    {
+        return Ok(false);
+    }
+    // Staff may legitimately post rapidly. Explicit exemptions above apply to all scans.
+    let is_staff = ctx.cache.guild(guild_id).is_some_and(|guild| {
+        guild.owner_id == msg.author.id
+            || guild.roles.iter().any(|(id, role)| {
+                (id.get() == guild_id.get() || member_roles.contains(id))
+                    && role.permissions.intersects(
+                        serenity::all::Permissions::ADMINISTRATOR
+                            | serenity::all::Permissions::MANAGE_MESSAGES,
+                    )
+            })
+    });
+    if settings.anti_spam_enabled && !is_staff {
+        let excessive_mentions = msg.mentions.len() + msg.mention_roles.len() >= 8;
+        let spam = count_spam
+            && manager.spam_tracker.lock().await.record(
+                guild_id.get(),
+                msg.author.id.get(),
+                &msg.content,
+                std::time::Instant::now(),
+            );
+        if excessive_mentions || spam {
+            moderate(
+                ctx,
+                msg,
+                if excessive_mentions {
+                    "Mass mentions detected"
+                } else {
+                    "Message spam detected"
+                },
+                Some(600),
+                &settings,
+            )
+            .await;
+            return Ok(true);
+        }
     }
 
     // Text filtering is independent of the image-scanning switch and downloads.
@@ -49,7 +106,7 @@ pub async fn handle_message(ctx: &Context, msg: &Message) -> Result<bool> {
         None
     };
     if let Some(reason) = reason {
-        moderate(ctx, msg, reason, false, &settings).await;
+        moderate(ctx, msg, reason, None, &settings).await;
         return Ok(true);
     }
 
@@ -103,7 +160,7 @@ pub async fn handle_message(ctx: &Context, msg: &Message) -> Result<bool> {
         .await;
         match result {
             Ok(true) => {
-                moderate(ctx, msg, "Scam image detected", true, &settings).await;
+                moderate(ctx, msg, "Scam image detected", Some(7 * 86400), &settings).await;
                 return Ok(true);
             }
             Ok(false) => {}
@@ -120,7 +177,7 @@ async fn moderate(
     ctx: &Context,
     msg: &Message,
     reason: &str,
-    timeout: bool,
+    timeout: Option<i64>,
     settings: &SecuritySettings,
 ) {
     let mut actions = Vec::new();
@@ -131,14 +188,14 @@ async fn moderate(
             actions.push("Message deletion failed (check Manage Messages permission)".to_string());
         }
     }
-    if timeout {
+    if let Some(seconds) = timeout {
         let result = async {
             let guild_id = msg
                 .guild_id
                 .ok_or_else(|| anyhow::anyhow!("Missing server"))?;
             let mut member = guild_id.member(&ctx.http, msg.author.id).await?;
             let until = serenity::model::Timestamp::from_unix_timestamp(
-                (chrono::Utc::now() + chrono::Duration::days(7)).timestamp(),
+                (chrono::Utc::now() + chrono::Duration::seconds(seconds)).timestamp(),
             )?;
             member
                 .disable_communication_until_datetime(&ctx.http, until)
@@ -147,7 +204,7 @@ async fn moderate(
         }
         .await;
         match result {
-            Ok(()) => actions.push("User timed out for 7 days".to_string()),
+            Ok(()) => actions.push(format!("User timed out for {} seconds", seconds)),
             Err(e) => {
                 eprintln!("Security timeout failed: {}", e);
                 actions.push(
@@ -175,6 +232,39 @@ async fn moderate(
             .await
         {
             eprintln!("Security log delivery failed: {}", e);
+        }
+    }
+}
+
+fn is_security_command(content: &str) -> bool {
+    ["!", ",", ".", "?"].iter().any(|prefix| {
+        content
+            .strip_prefix(prefix)
+            .and_then(|rest| rest.split_whitespace().next())
+            .is_some_and(|command| command.eq_ignore_ascii_case("security"))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn filter_configuration_is_recognized_only_as_an_exact_command() {
+        for command in [
+            "!security unblockword test",
+            ",SECURITY status",
+            ". security status",
+            "?security",
+        ] {
+            assert!(is_security_command(command));
+        }
+        for message in [
+            "security",
+            "!securityfake",
+            "hello !security",
+            "!poll | security",
+        ] {
+            assert!(!is_security_command(message));
         }
     }
 }

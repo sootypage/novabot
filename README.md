@@ -112,6 +112,12 @@ Moderation logging can record actions such as bans, kicks, warnings, and message
 
 ### 💰 Economy
 
+The economy now includes configurable rewards, daily streaks, weekly/monthly
+claims, jobs and experience, fishing/mining/hunting, a shop and inventories,
+resale, quests, profiles, cooldowns, coinflip and slots. The dashboard has real
+statistics, shop management and audited balance adjustments. Server balances and
+leaderboards now use the same saved data. See [economy and leveling setup](docs/ECONOMY_LEVELING.md).
+
 | Command | Description |
 |---|---|
 | `!balance [@user]` | View wallet and bank balances |
@@ -125,7 +131,14 @@ Moderation logging can record actions such as bans, kicks, warnings, and message
 
 ### 🎫 Tickets & Additional Features
 
-Ticketing, leveling, fun commands, role management, and other extensions can be documented here as they are implemented and registered in the current bot build.
+NovaBot now includes private support tickets with buttons and transcript exports,
+emoji reaction roles, timed giveaways with rerolls, timed button polls, anti-spam,
+anti-raid, timeout commands and channel locks. New features have per-server
+dashboard switches and saved state across restarts.
+
+Start with `!help`, or use `!help tickets`, `!help reactionroles`, `!help giveaways`,
+`!help polls`, `!help moderation`, and `!help security`. Read the
+[setup guide and command examples](docs/COMMUNITY.md) for permissions and configuration.
 
 ## 🚀 Installation
 
@@ -171,6 +184,10 @@ cargo build
 ```
 
 ## ⚙️ Configuration & Storage
+
+Level reward roles can now be configured in **Dashboard → Leveling & roles**.
+Add level/role milestones, choose cumulative or highest-only rewards, and adjust
+XP rates, cooldowns and announcements. Use `!help leveling` for commands.
 
 NovaBot uses server-specific JSON settings for features such as welcome messages, verification announcements, and moderation logging.
 

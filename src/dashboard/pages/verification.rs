@@ -269,7 +269,7 @@ name="verification_message"
         message,
     );
 
-    Html(html).into_response()
+    Html(crate::dashboard::theme::legacy(&html, &guild_id, "Verification")).into_response()
 }
 
 pub async fn save(

@@ -17,6 +17,36 @@ use crate::{
 
 #[derive(Debug, Deserialize)]
 pub struct CommandsForm {
+    pub weekly: Option<String>,
+    pub monthly: Option<String>,
+    pub jobs: Option<String>,
+    pub job: Option<String>,
+    pub fish: Option<String>,
+    pub mine: Option<String>,
+    pub hunt: Option<String>,
+    pub shop: Option<String>,
+    pub buy: Option<String>,
+    pub sell: Option<String>,
+    pub inventory: Option<String>,
+    pub profile: Option<String>,
+    pub crime: Option<String>,
+    pub coinflip: Option<String>,
+    pub slots: Option<String>,
+    pub quests: Option<String>,
+    pub cooldowns: Option<String>,
+    pub levelroles: Option<String>,
+
+    pub ticket: Option<String>,
+    pub reactionrole: Option<String>,
+    pub giveaway: Option<String>,
+    pub poll: Option<String>,
+    pub timeout: Option<String>,
+    pub untimeout: Option<String>,
+    pub lock: Option<String>,
+    pub unlock: Option<String>,
+    pub clear: Option<String>,
+    pub slowmode: Option<String>,
+
     pub ban: Option<String>,
     pub kick: Option<String>,
     pub unban: Option<String>,
@@ -73,10 +103,8 @@ pub async fn page(
     };
 
     if get_user_guild(&session, &guild_id).is_none() {
-        return Html(
-            "<h1>❌ You don't have permission to manage this server.</h1>",
-        )
-        .into_response();
+        return Html("<h1>❌ You don't have permission to manage this server.</h1>")
+            .into_response();
     }
 
     if !bot_is_in_guild(&state, &guild_id).await {
@@ -90,11 +118,10 @@ pub async fn page(
         }
     };
 
-    let settings: CommandSettings =
-        match storage::load_json(id, "commands.json") {
-            Ok(Some(settings)) => settings,
-            _ => CommandSettings::default(),
-        };
+    let settings: CommandSettings = match storage::load_json(id, "commands.json") {
+        Ok(Some(settings)) => settings,
+        _ => CommandSettings::default(),
+    };
 
     fn checked(value: bool) -> &'static str {
         if value {
@@ -103,6 +130,39 @@ pub async fn page(
             ""
         }
     }
+
+    let additional_commands = [
+        ("weekly", settings.weekly),
+        ("monthly", settings.monthly),
+        ("jobs", settings.jobs),
+        ("job", settings.job),
+        ("fish", settings.fish),
+        ("mine", settings.mine),
+        ("hunt", settings.hunt),
+        ("shop", settings.shop),
+        ("buy", settings.buy),
+        ("sell", settings.sell),
+        ("inventory", settings.inventory),
+        ("profile", settings.profile),
+        ("crime", settings.crime),
+        ("coinflip", settings.coinflip),
+        ("slots", settings.slots),
+        ("quests", settings.quests),
+        ("cooldowns", settings.cooldowns),
+        ("levelroles", settings.levelroles),
+        ("ticket", settings.ticket),
+        ("reactionrole", settings.reactionrole),
+        ("giveaway", settings.giveaway),
+        ("poll", settings.poll),
+        ("timeout", settings.timeout),
+        ("untimeout", settings.untimeout),
+        ("lock", settings.lock),
+        ("unlock", settings.unlock),
+        ("clear", settings.clear),
+        ("slowmode", settings.slowmode),
+    ].iter().map(|(name, enabled)| format!(
+        "<div class=\"command\"><label><span>!{}</span><input type=\"checkbox\" name=\"{}\" {}></label></div>", name, name, checked(*enabled)
+    )).collect::<String>();
 
     let html = format!(
         r#"
@@ -490,6 +550,7 @@ pub async fn page(
             </div>
         </div>
 
+        <div class="category"><h2>Community, Economy and Leveling</h2>{additional_commands}</div>
         <button type="submit">💾 Save Command Settings</button>
     </form>
 
@@ -499,24 +560,19 @@ pub async fn page(
 </html>
 "#,
         guild_id,
-
         checked(settings.ban),
         checked(settings.kick),
         checked(settings.unban),
         checked(settings.warn),
         checked(settings.warnings),
-
         checked(settings.help),
         checked(settings.ping),
         checked(settings.serverinfo),
         checked(settings.userinfo),
         checked(settings.botinfo),
         checked(settings.settings),
-
         checked(settings.verify),
-
         checked(settings.security),
-
         checked(settings.join),
         checked(settings.leave),
         checked(settings.play),
@@ -528,7 +584,6 @@ pub async fn page(
         checked(settings.nowplaying),
         checked(settings.volume),
         checked(settings.playlist),
-
         checked(settings.balance),
         checked(settings.pay),
         checked(settings.daily),
@@ -540,13 +595,13 @@ pub async fn page(
         checked(settings.gamble),
         checked(settings.give),
         checked(settings.steal),
-
         checked(settings.rank),
         checked(settings.level),
         checked(settings.xpleaderboard),
+        additional_commands = additional_commands,
     );
 
-    Html(html).into_response()
+    Html(crate::dashboard::theme::legacy(&html, &guild_id, "Commands")).into_response()
 }
 
 pub async fn save(
@@ -561,10 +616,8 @@ pub async fn save(
     };
 
     if get_user_guild(&session, &guild_id).is_none() {
-        return Html(
-            "<h1>❌ You don't have permission to manage this server.</h1>",
-        )
-        .into_response();
+        return Html("<h1>❌ You don't have permission to manage this server.</h1>")
+            .into_response();
     }
 
     if !bot_is_in_guild(&state, &guild_id).await {
@@ -579,6 +632,34 @@ pub async fn save(
     };
 
     let settings = CommandSettings {
+        weekly: form.weekly.is_some(),
+        monthly: form.monthly.is_some(),
+        jobs: form.jobs.is_some(),
+        job: form.job.is_some(),
+        fish: form.fish.is_some(),
+        mine: form.mine.is_some(),
+        hunt: form.hunt.is_some(),
+        shop: form.shop.is_some(),
+        buy: form.buy.is_some(),
+        sell: form.sell.is_some(),
+        inventory: form.inventory.is_some(),
+        profile: form.profile.is_some(),
+        crime: form.crime.is_some(),
+        coinflip: form.coinflip.is_some(),
+        slots: form.slots.is_some(),
+        quests: form.quests.is_some(),
+        cooldowns: form.cooldowns.is_some(),
+        levelroles: form.levelroles.is_some(),
+        ticket: form.ticket.is_some(),
+        reactionrole: form.reactionrole.is_some(),
+        giveaway: form.giveaway.is_some(),
+        poll: form.poll.is_some(),
+        timeout: form.timeout.is_some(),
+        untimeout: form.untimeout.is_some(),
+        lock: form.lock.is_some(),
+        unlock: form.unlock.is_some(),
+        clear: form.clear.is_some(),
+        slowmode: form.slowmode.is_some(),
         ban: form.ban.is_some(),
         kick: form.kick.is_some(),
         unban: form.unban.is_some(),
@@ -628,10 +709,7 @@ pub async fn save(
     if let Err(error) = storage::save_json(id, "commands.json", &settings) {
         eprintln!("Failed to save command settings: {:?}", error);
 
-        return Html(
-            "<h1>❌ Failed to save command settings.</h1>",
-        )
-        .into_response();
+        return Html("<h1>❌ Failed to save command settings.</h1>").into_response();
     }
 
     Redirect::to(&format!("/server/{}/commands", guild_id)).into_response()

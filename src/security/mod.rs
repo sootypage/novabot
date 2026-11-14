@@ -1,3 +1,4 @@
+pub mod automod;
 pub mod commands;
 pub mod handler;
 pub mod image_detector;
@@ -8,10 +9,11 @@ use image_detector::ImageDetector;
 use serenity::prelude::TypeMapKey;
 use std::{path::PathBuf, sync::Arc};
 
-#[derive(Clone)]
 pub struct SecurityManager {
     pub image_detector: Arc<tokio::sync::Mutex<ImageDetector>>,
     pub http: reqwest::Client,
+    pub spam_tracker: tokio::sync::Mutex<automod::SpamTracker>,
+    pub raid_tracker: tokio::sync::Mutex<automod::RaidTracker>,
 }
 
 impl TypeMapKey for SecurityManager {
@@ -21,6 +23,8 @@ impl TypeMapKey for SecurityManager {
 impl SecurityManager {
     pub fn new() -> Self {
         Self {
+            spam_tracker: Default::default(),
+            raid_tracker: Default::default(),
             image_detector: Arc::new(tokio::sync::Mutex::new(ImageDetector::new())),
             http: reqwest::Client::builder()
                 .timeout(std::time::Duration::from_secs(15))

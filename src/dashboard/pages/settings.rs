@@ -420,7 +420,7 @@ button:hover {{
         html_escape(&settings.prefix),
     );
 
-    Html(html).into_response()
+    Html(crate::dashboard::theme::legacy(&html, &guild_id, "Server settings")).into_response()
 }
 
 pub async fn save(

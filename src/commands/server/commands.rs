@@ -1,10 +1,67 @@
-
 use serde::{Deserialize, Serialize};
 
 use crate::storage;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct CommandSettings {
+    #[serde(default = "default_true")]
+    pub weekly: bool,
+    #[serde(default = "default_true")]
+    pub monthly: bool,
+    #[serde(default = "default_true")]
+    pub jobs: bool,
+    #[serde(default = "default_true")]
+    pub job: bool,
+    #[serde(default = "default_true")]
+    pub fish: bool,
+    #[serde(default = "default_true")]
+    pub mine: bool,
+    #[serde(default = "default_true")]
+    pub hunt: bool,
+    #[serde(default = "default_true")]
+    pub shop: bool,
+    #[serde(default = "default_true")]
+    pub buy: bool,
+    #[serde(default = "default_true")]
+    pub sell: bool,
+    #[serde(default = "default_true")]
+    pub inventory: bool,
+    #[serde(default = "default_true")]
+    pub profile: bool,
+    #[serde(default = "default_true")]
+    pub crime: bool,
+    #[serde(default = "default_true")]
+    pub coinflip: bool,
+    #[serde(default = "default_true")]
+    pub slots: bool,
+    #[serde(default = "default_true")]
+    pub quests: bool,
+    #[serde(default = "default_true")]
+    pub cooldowns: bool,
+    #[serde(default = "default_true")]
+    pub levelroles: bool,
+
+    #[serde(default = "default_true")]
+    pub ticket: bool,
+    #[serde(default = "default_true")]
+    pub reactionrole: bool,
+    #[serde(default = "default_true")]
+    pub giveaway: bool,
+    #[serde(default = "default_true")]
+    pub poll: bool,
+    #[serde(default = "default_true")]
+    pub timeout: bool,
+    #[serde(default = "default_true")]
+    pub untimeout: bool,
+    #[serde(default = "default_true")]
+    pub lock: bool,
+    #[serde(default = "default_true")]
+    pub unlock: bool,
+    #[serde(default = "default_true")]
+    pub clear: bool,
+    #[serde(default = "default_true")]
+    pub slowmode: bool,
+
     #[serde(default = "default_true")]
     pub ban: bool,
     #[serde(default = "default_true")]
@@ -97,6 +154,34 @@ fn default_true() -> bool {
 impl Default for CommandSettings {
     fn default() -> Self {
         Self {
+            weekly: true,
+            monthly: true,
+            jobs: true,
+            job: true,
+            fish: true,
+            mine: true,
+            hunt: true,
+            shop: true,
+            buy: true,
+            sell: true,
+            inventory: true,
+            profile: true,
+            crime: true,
+            coinflip: true,
+            slots: true,
+            quests: true,
+            cooldowns: true,
+            levelroles: true,
+            ticket: true,
+            reactionrole: true,
+            giveaway: true,
+            poll: true,
+            timeout: true,
+            untimeout: true,
+            lock: true,
+            unlock: true,
+            clear: true,
+            slowmode: true,
             ban: true,
             kick: true,
             unban: true,
@@ -145,6 +230,34 @@ impl Default for CommandSettings {
 impl CommandSettings {
     pub fn is_enabled(&self, command: &str) -> bool {
         match command {
+            "weekly" => self.weekly,
+            "monthly" => self.monthly,
+            "jobs" => self.jobs,
+            "job" => self.job,
+            "fish" => self.fish,
+            "mine" => self.mine,
+            "hunt" => self.hunt,
+            "shop" => self.shop,
+            "buy" => self.buy,
+            "sell" => self.sell,
+            "inventory" => self.inventory,
+            "profile" => self.profile,
+            "crime" => self.crime,
+            "coinflip" => self.coinflip,
+            "slots" => self.slots,
+            "quests" => self.quests,
+            "cooldowns" => self.cooldowns,
+            "levelroles" => self.levelroles,
+            "ticket" => self.ticket,
+            "reactionrole" => self.reactionrole,
+            "giveaway" => self.giveaway,
+            "poll" => self.poll,
+            "timeout" => self.timeout,
+            "untimeout" => self.untimeout,
+            "lock" => self.lock,
+            "unlock" => self.unlock,
+            "clear" => self.clear,
+            "slowmode" => self.slowmode,
             "ban" => self.ban,
             "kick" => self.kick,
             "unban" => self.unban,
@@ -182,7 +295,7 @@ impl CommandSettings {
             "economy" => self.economy,
             "gamble" => self.gamble,
             "give" => self.give,
-            "steal" => self.steal,
+            "steal" | "rob" => self.steal,
 
             "rank" => self.rank,
             "level" => self.level,
@@ -200,9 +313,7 @@ impl CommandSettings {
             Ok(None) => {
                 let settings = CommandSettings::default();
 
-                if let Err(error) =
-                    storage::save_json(guild_id, "commands.json", &settings)
-                {
+                if let Err(error) = storage::save_json(guild_id, "commands.json", &settings) {
                     eprintln!("Failed to create commands.json: {:?}", error);
                 }
 
@@ -214,5 +325,22 @@ impl CommandSettings {
                 CommandSettings::default()
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn old_command_files_enable_new_features_and_saved_switches_are_respected() {
+        let mut settings: CommandSettings = serde_json::from_str(r#"{"ban":false}"#).unwrap();
+        assert!(!settings.is_enabled("ban"));
+        assert!(settings.is_enabled("ticket"));
+        assert!(settings.is_enabled("poll"));
+        settings.reactionrole = false;
+        let restored: CommandSettings =
+            serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
+        assert!(!restored.is_enabled("reactionrole"));
+        assert!(restored.is_enabled("giveaway"));
     }
 }

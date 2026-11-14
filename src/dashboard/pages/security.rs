@@ -8,12 +8,7 @@ use serde::Deserialize;
 
 use crate::{
     dashboard::{
-        helpers::{
-            bot_is_in_guild,
-            get_session,
-            get_user_guild,
-            html_escape,
-        },
+        helpers::{bot_is_in_guild, get_session, get_user_guild, html_escape},
         state::DashboardState,
     },
     security::settings::SecuritySettings,
@@ -25,7 +20,6 @@ pub struct SecurityForm {
     pub log_channel_id: Option<String>,
     pub anti_raid_enabled: Option<String>,
     pub anti_spam_enabled: Option<String>,
-    pub anti_nuke_enabled: Option<String>,
     pub scam_image_detection_enabled: Option<String>,
     pub blocked_link: Option<String>,
     pub blocked_word: Option<String>,
@@ -100,9 +94,8 @@ pub async fn page(
     };
 
     if !bot_is_in_guild(&state, &guild_id).await {
-        return Html(
-            format!(
-                r#"<!DOCTYPE html>
+        return Html(format!(
+            r#"<!DOCTYPE html>
 <html>
 <head>
     <meta charset="UTF-8">
@@ -167,18 +160,14 @@ pub async fn page(
 
 </body>
 </html>"#,
-                html_escape(&guild.name),
-                html_escape(&guild.name),
-            ),
-        )
+            html_escape(&guild.name),
+            html_escape(&guild.name),
+        ))
         .into_response();
     }
 
     let settings: SecuritySettings =
-        match storage::load_json(
-            guild_id.parse::<u64>().unwrap_or_default(),
-            "security.json",
-        ) {
+        match storage::load_json(guild_id.parse::<u64>().unwrap_or_default(), "security.json") {
             Ok(Some(settings)) => settings,
 
             Ok(None) => SecuritySettings::default(),
@@ -186,8 +175,7 @@ pub async fn page(
             Err(error) => {
                 eprintln!(
                     "Failed to load security settings for {}: {:?}",
-                    guild_id,
-                    error
+                    guild_id, error
                 );
 
                 SecuritySettings::default()
@@ -428,8 +416,8 @@ h2 {{
 </label>
 
 <label>
-    <input type="checkbox" name="anti_nuke_enabled" value="true" {}>
-    Enable Anti-Nuke
+    <input type="checkbox" name="anti_nuke_enabled" value="true" disabled {}>
+    Anti-Nuke (not implemented)
 </label>
 
 <label>
@@ -536,11 +524,29 @@ function removeBlockedWord(word) {{
         html_escape(&guild.id),
         guild_name,
         html_escape(&guild.id),
-        settings.log_channel_id.map_or(String::new(), |id| id.to_string()),
-        if settings.anti_raid_enabled { "checked" } else { "" },
-        if settings.anti_spam_enabled { "checked" } else { "" },
-        if settings.anti_nuke_enabled { "checked" } else { "" },
-        if settings.scam_image_detection_enabled { "checked" } else { "" },
+        settings
+            .log_channel_id
+            .map_or(String::new(), |id| id.to_string()),
+        if settings.anti_raid_enabled {
+            "checked"
+        } else {
+            ""
+        },
+        if settings.anti_spam_enabled {
+            "checked"
+        } else {
+            ""
+        },
+        if settings.anti_nuke_enabled {
+            "checked"
+        } else {
+            ""
+        },
+        if settings.scam_image_detection_enabled {
+            "checked"
+        } else {
+            ""
+        },
         html_escape(&guild.id),
         blocked_links_html,
         html_escape(&guild.id),
@@ -549,7 +555,7 @@ function removeBlockedWord(word) {{
         html_escape(&guild.id),
     );
 
-    Html(html).into_response()
+    Html(crate::dashboard::theme::legacy(&html, &guild_id, "Security")).into_response()
 }
 
 pub async fn save(
@@ -566,48 +572,33 @@ pub async fn save(
     };
 
     if get_user_guild(&session, &guild_id).is_none() {
-        return Html(
-            "❌ You do not have permission to manage this server.",
-        )
-        .into_response();
+        return Html("❌ You do not have permission to manage this server.").into_response();
     }
 
     if !bot_is_in_guild(&state, &guild_id).await {
-        return Html(
-            "❌ NovaBot is not installed in this server.",
-        )
-        .into_response();
+        return Html("❌ NovaBot is not installed in this server.").into_response();
     }
 
     let guild_id_number = match guild_id.parse::<u64>() {
         Ok(id) => id,
 
         Err(_) => {
-            return Html(
-                "❌ Invalid server ID.",
-            )
-            .into_response();
+            return Html("❌ Invalid server ID.").into_response();
         }
     };
 
-    let mut settings: SecuritySettings =
-        match storage::load_json(
-            guild_id_number,
-            "security.json",
-        ) {
-            Ok(Some(settings)) => settings,
+    let mut settings: SecuritySettings = match storage::load_json(guild_id_number, "security.json")
+    {
+        Ok(Some(settings)) => settings,
 
-            Ok(None) => SecuritySettings::default(),
+        Ok(None) => SecuritySettings::default(),
 
-            Err(error) => {
-                eprintln!(
-                    "Failed to load security settings: {:?}",
-                    error
-                );
+        Err(error) => {
+            eprintln!("Failed to load security settings: {:?}", error);
 
-                SecuritySettings::default()
-            }
-        };
+            SecuritySettings::default()
+        }
+    };
 
     if let Some(channel_id) = form.log_channel_id {
         if let Ok(id) = channel_id.parse::<u64>() {
@@ -617,32 +608,16 @@ pub async fn save(
 
     settings.anti_raid_enabled = form.anti_raid_enabled.is_some();
     settings.anti_spam_enabled = form.anti_spam_enabled.is_some();
-    settings.anti_nuke_enabled = form.anti_nuke_enabled.is_some();
+    settings.anti_nuke_enabled = false;
     settings.scam_image_detection_enabled = form.scam_image_detection_enabled.is_some();
 
-    if let Err(error) = storage::save_json(
-        guild_id_number,
-        "security.json",
-        &settings,
-    ) {
-        eprintln!(
-            "Failed to save security settings: {:?}",
-            error
-        );
+    if let Err(error) = storage::save_json(guild_id_number, "security.json", &settings) {
+        eprintln!("Failed to save security settings: {:?}", error);
 
-        return Html(
-            "❌ Failed to save security settings.",
-        )
-        .into_response();
+        return Html("❌ Failed to save security settings.").into_response();
     }
 
-    Redirect::to(
-        &format!(
-            "/server/{}/security",
-            guild_id
-        )
-    )
-    .into_response()
+    Redirect::to(&format!("/server/{}/security", guild_id)).into_response()
 }
 
 pub async fn block_link(
@@ -659,10 +634,7 @@ pub async fn block_link(
     };
 
     if get_user_guild(&session, &guild_id).is_none() {
-        return Html(
-            "❌ You do not have permission to manage this server.",
-        )
-        .into_response();
+        return Html("❌ You do not have permission to manage this server.").into_response();
     }
 
     let guild_id_number = match guild_id.parse::<u64>() {
@@ -672,15 +644,15 @@ pub async fn block_link(
         }
     };
 
-    let mut settings: SecuritySettings =
-        match storage::load_json(guild_id_number, "security.json") {
-            Ok(Some(settings)) => settings,
-            Ok(None) => SecuritySettings::default(),
-            Err(error) => {
-                eprintln!("Failed to load security settings: {:?}", error);
-                SecuritySettings::default()
-            }
-        };
+    let mut settings: SecuritySettings = match storage::load_json(guild_id_number, "security.json")
+    {
+        Ok(Some(settings)) => settings,
+        Ok(None) => SecuritySettings::default(),
+        Err(error) => {
+            eprintln!("Failed to load security settings: {:?}", error);
+            SecuritySettings::default()
+        }
+    };
 
     if let Some(link) = form.blocked_link {
         settings.blocked_links.insert(link.to_lowercase());
@@ -707,10 +679,7 @@ pub async fn unblock_link(
     };
 
     if get_user_guild(&session, &guild_id).is_none() {
-        return Html(
-            "❌ You do not have permission to manage this server.",
-        )
-        .into_response();
+        return Html("❌ You do not have permission to manage this server.").into_response();
     }
 
     let guild_id_number = match guild_id.parse::<u64>() {
@@ -720,17 +689,19 @@ pub async fn unblock_link(
         }
     };
 
-    let mut settings: SecuritySettings =
-        match storage::load_json(guild_id_number, "security.json") {
-            Ok(Some(settings)) => settings,
-            Ok(None) => SecuritySettings::default(),
-            Err(error) => {
-                eprintln!("Failed to load security settings: {:?}", error);
-                SecuritySettings::default()
-            }
-        };
+    let mut settings: SecuritySettings = match storage::load_json(guild_id_number, "security.json")
+    {
+        Ok(Some(settings)) => settings,
+        Ok(None) => SecuritySettings::default(),
+        Err(error) => {
+            eprintln!("Failed to load security settings: {:?}", error);
+            SecuritySettings::default()
+        }
+    };
 
-    let decoded_link = urlencoding::decode(&link.clone()).unwrap_or(link.into()).to_string();
+    let decoded_link = urlencoding::decode(&link.clone())
+        .unwrap_or(link.into())
+        .to_string();
     settings.blocked_links.remove(&decoded_link.to_lowercase());
 
     if let Err(error) = storage::save_json(guild_id_number, "security.json", &settings) {
@@ -755,10 +726,7 @@ pub async fn block_word(
     };
 
     if get_user_guild(&session, &guild_id).is_none() {
-        return Html(
-            "❌ You do not have permission to manage this server.",
-        )
-        .into_response();
+        return Html("❌ You do not have permission to manage this server.").into_response();
     }
 
     let guild_id_number = match guild_id.parse::<u64>() {
@@ -768,15 +736,15 @@ pub async fn block_word(
         }
     };
 
-    let mut settings: SecuritySettings =
-        match storage::load_json(guild_id_number, "security.json") {
-            Ok(Some(settings)) => settings,
-            Ok(None) => SecuritySettings::default(),
-            Err(error) => {
-                eprintln!("Failed to load security settings: {:?}", error);
-                SecuritySettings::default()
-            }
-        };
+    let mut settings: SecuritySettings = match storage::load_json(guild_id_number, "security.json")
+    {
+        Ok(Some(settings)) => settings,
+        Ok(None) => SecuritySettings::default(),
+        Err(error) => {
+            eprintln!("Failed to load security settings: {:?}", error);
+            SecuritySettings::default()
+        }
+    };
 
     if let Some(word) = form.blocked_word {
         settings.blocked_words.insert(word.to_lowercase());
@@ -803,10 +771,7 @@ pub async fn unblock_word(
     };
 
     if get_user_guild(&session, &guild_id).is_none() {
-        return Html(
-            "❌ You do not have permission to manage this server.",
-        )
-        .into_response();
+        return Html("❌ You do not have permission to manage this server.").into_response();
     }
 
     let guild_id_number = match guild_id.parse::<u64>() {
@@ -816,17 +781,19 @@ pub async fn unblock_word(
         }
     };
 
-    let mut settings: SecuritySettings =
-        match storage::load_json(guild_id_number, "security.json") {
-            Ok(Some(settings)) => settings,
-            Ok(None) => SecuritySettings::default(),
-            Err(error) => {
-                eprintln!("Failed to load security settings: {:?}", error);
-                SecuritySettings::default()
-            }
-        };
+    let mut settings: SecuritySettings = match storage::load_json(guild_id_number, "security.json")
+    {
+        Ok(Some(settings)) => settings,
+        Ok(None) => SecuritySettings::default(),
+        Err(error) => {
+            eprintln!("Failed to load security settings: {:?}", error);
+            SecuritySettings::default()
+        }
+    };
 
-    let decoded_word = urlencoding::decode(&word.clone()).unwrap_or(word.into()).to_string();
+    let decoded_word = urlencoding::decode(&word.clone())
+        .unwrap_or(word.into())
+        .to_string();
     settings.blocked_words.remove(&decoded_word.to_lowercase());
 
     if let Err(error) = storage::save_json(guild_id_number, "security.json", &settings) {

@@ -257,7 +257,7 @@ Available variables:
         message,
     );
 
-    Html(html).into_response()
+    Html(crate::dashboard::theme::legacy(&html, &guild_id, "Welcome messages")).into_response()
 }
 
 pub async fn save(

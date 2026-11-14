@@ -542,7 +542,7 @@ function removeYouTubeCreator(id) {{
         html_escape(&guild.id),
     );
 
-    Html(html).into_response()
+    Html(crate::dashboard::theme::legacy(&html, &guild_id, "Notifications")).into_response()
 }
 
 pub async fn save(

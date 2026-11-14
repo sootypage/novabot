@@ -256,7 +256,7 @@ placeholder="Discord channel ID"
         html_escape(&logging_channel),
     );
 
-    Html(html).into_response()
+    Html(crate::dashboard::theme::legacy(&html, &guild_id, "Moderation")).into_response()
 }
 
 pub async fn save(

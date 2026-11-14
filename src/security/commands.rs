@@ -18,25 +18,7 @@ pub async fn execute(ctx: &Context, msg: &Message, args: &[&str]) -> Result<()> 
         }
     };
     if args.is_empty() {
-        msg.channel_id
-            .say(
-                &ctx.http,
-                "Usage: `!security <subcommand>`\n\n\
-                 Subcommands:\n\
-                 • `setup #channel` - Set the security log channel\n\
-                 • `antiraid on/off` - Enable/disable anti-raid\n\
-                 • `antispam on/off` - Enable/disable anti-spam\n\
-                 • `antinuke on/off` - Enable/disable anti-nuke\n\
-                 • `blocklink <url>` - Block a specific link\n\
-                 • `unblocklink <url>` - Unblock a link\n\
-                 • `blockword <word>` - Block a specific word\n\
-                 • `unblockword <word>` - Unblock a word\n\
-                 • `exemptrole @role` - Exempt a role from security\n\
-                 • `exemptuser @user` - Exempt a user from security\n\
-                 • `scamdetection on/off` - Enable/disable scam image detection\n\
-                 • `reloadimages` - Reload reference images from scam_images directory",
-            )
-            .await?;
+        crate::commands::server::help::execute(ctx, msg, &["security"]).await;
         return Ok(());
     }
 
@@ -45,8 +27,10 @@ pub async fn execute(ctx: &Context, msg: &Message, args: &[&str]) -> Result<()> 
         .guild_id
         .ok_or_else(|| anyhow::anyhow!("This command can only be used in a server"))?;
 
-    let member = guild_id.member(&ctx.http, msg.author.id).await?;
-    if !member.permissions(&ctx.cache)?.manage_guild() {
+    if !crate::community::permissions(ctx, guild_id, msg.author.id, msg.channel_id)
+        .await?
+        .manage_guild()
+    {
         msg.channel_id
             .say(
                 &ctx.http,
@@ -58,6 +42,29 @@ pub async fn execute(ctx: &Context, msg: &Message, args: &[&str]) -> Result<()> 
     let mut settings = manager.load_settings(guild_id.get())?;
 
     match subcommand.as_str() {
+        "status" => {
+            let references = manager.image_detector.lock().await.reference_hashes.len();
+            msg.channel_id.say(&ctx.http, format!(
+                "Security status: anti-spam {}, anti-raid {}, scam images {} ({} unique references loaded). Blocked words: {}; blocked links: {}. Anti-nuke enforcement is unavailable.",
+                settings.anti_spam_enabled, settings.anti_raid_enabled, settings.scam_image_detection_enabled, references,
+                settings.blocked_words.len(), settings.blocked_links.len())).await?;
+        }
+        "unexemptrole" | "unexemptuser" => {
+            anyhow::ensure!(
+                args.len() == 2,
+                "Usage: !security unexemptrole @role or !security unexemptuser @user"
+            );
+            let id = crate::community::models::snowflake(args[1])?;
+            if subcommand == "unexemptrole" {
+                settings.exempt_roles.remove(&id);
+            } else {
+                settings.exempt_users.remove(&id);
+            }
+            manager.save_settings(guild_id.get(), &settings)?;
+            msg.channel_id
+                .say(&ctx.http, "Security exemption removed.")
+                .await?;
+        }
         "setup" => {
             if args.len() < 2 {
                 msg.channel_id
@@ -66,7 +73,7 @@ pub async fn execute(ctx: &Context, msg: &Message, args: &[&str]) -> Result<()> 
                 return Ok(());
             }
 
-            let channel_id = crate::commands::helpers::parse_channel_id(args[1]);
+            let channel_id = crate::community::models::snowflake(args[1])?;
 
             settings.log_channel_id = Some(channel_id);
 
@@ -143,34 +150,9 @@ pub async fn execute(ctx: &Context, msg: &Message, args: &[&str]) -> Result<()> 
         }
 
         "antinuke" => {
-            if args.len() < 2 {
-                msg.channel_id
-                    .say(&ctx.http, "Usage: `!security antinuke on/off`")
-                    .await?;
-                return Ok(());
-            }
-
-            let enabled = match args[1].to_lowercase().as_str() {
-                "on" | "true" | "enable" => true,
-                "off" | "false" | "disable" => false,
-                _ => {
-                    msg.channel_id
-                        .say(&ctx.http, "Usage: `!security antinuke on/off`")
-                        .await?;
-                    return Ok(());
-                }
-            };
-
-            settings.anti_nuke_enabled = enabled;
-
+            settings.anti_nuke_enabled = false;
             manager.save_settings(guild_id.get(), &settings)?;
-
-            msg.channel_id
-                .say(
-                    &ctx.http,
-                    format!("Anti-nuke {}", if enabled { "enabled" } else { "disabled" }),
-                )
-                .await?;
+            msg.channel_id.say(&ctx.http, "Anti-nuke enforcement is not implemented. Use anti-spam, anti-raid, link/word filters and scam-image detection instead.").await?;
         }
 
         "blocklink" => {
@@ -257,7 +239,7 @@ pub async fn execute(ctx: &Context, msg: &Message, args: &[&str]) -> Result<()> 
                 return Ok(());
             }
 
-            let role_id = crate::commands::helpers::parse_role_id(args[1]);
+            let role_id = crate::community::models::snowflake(args[1])?;
 
             settings.exempt_roles.insert(role_id);
 
@@ -276,7 +258,7 @@ pub async fn execute(ctx: &Context, msg: &Message, args: &[&str]) -> Result<()> 
                 return Ok(());
             }
 
-            let user_id = crate::commands::helpers::parse_user_id(args[1]);
+            let user_id = crate::community::models::snowflake(args[1])?;
 
             settings.exempt_users.insert(user_id);
 
