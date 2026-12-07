@@ -34,6 +34,13 @@ Commands may be used with any supported prefix.
 | `!avatar [@user]` | Display a user's avatar |
 | `!settings` | View server settings |
 
+### 🎲 Fun
+
+| Command | Description |
+|---|---|
+| `!roll [sides]` | Roll a die with 2 to 100 sides (default 6) |
+| `!coinflip` | Flip a coin |
+
 ### 🛡️ Moderation
 
 | Command | Description |
@@ -128,6 +135,25 @@ cargo build
 ```
 
 ## ⚙️ Configuration & Storage
+
+### Community commands
+
+Open !help moderation, !help tickets, !help roles, !help events, !help games, !help economy, or !help staff in Discord for command usage.
+
+- Run !ticket setup @staff-role before opening tickets or submitting reports. Ticket transcripts are sent by DM to staff and include up to 1,000 surviving messages and attachment filenames.
+- Use DMs for private reports and appeals. Send NovaBot !report server <server ID> <user ID> <reason> or !appeal server <server ID> <case> <message>. Staff review these with !report inbox.
+- Configure !rules set #channel and use !reactionrole add #channel <message ID> <emoji> @role to publish an opt-in role. Place NovaBot's role above the roles it assigns.
+- Use !event create <name> | <YYYY-MM-DDTHH:MM> [region/city] to post an event. Members RSVP with the button on the event post. Dates use the supplied time zone, the author's saved time zone, or UTC.
+- Configure a dedicated role with !quarantine setup @role. Quarantine applies a 24-hour Discord timeout and uses the role to mark the member for review. Staff use !quarantine release @user to remove the role.
+- Keep the bot running to deliver private reminders and expire temporary bans. Pending jobs are saved across restarts. Active game rounds last 15 minutes and are kept in memory.
+
+### Scam reference images on Ubuntu
+
+Keep the repository's scam_images/ directory with the deployed project. NovaBot also checks beside its executable. Set SCAM_IMAGES_DIR in .env to use an absolute directory for a standalone binary or service. Copy the JPEG, PNG, or WebP references there, then run !security reloadimages and !security status in Discord to see the loaded reference count.
+
+For an offline check on the server, run:
+
+    bash start.sh -- --check-scam-images
 
 NovaBot uses server-specific JSON settings for features such as welcome messages, verification announcements, and moderation logging.
 

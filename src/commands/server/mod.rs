@@ -1,3 +1,4 @@
+pub mod avatar;
 pub mod botinfo;
 pub mod commands;
 pub mod help;

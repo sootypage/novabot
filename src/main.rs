@@ -35,6 +35,17 @@ struct Handler;
 
 #[async_trait]
 impl EventHandler for Handler {
+    async fn interaction_create(&self, ctx: Context, interaction: serenity::all::Interaction) {
+        commands::community::interaction(&ctx, interaction).await;
+    }
+
+    async fn reaction_add(&self, ctx: Context, reaction: serenity::all::Reaction) {
+        commands::community::reaction(&ctx, reaction, true).await;
+    }
+
+    async fn reaction_remove(&self, ctx: Context, reaction: serenity::all::Reaction) {
+        commands::community::reaction(&ctx, reaction, false).await;
+    }
     async fn ready(&self, _ctx: Context, ready: Ready) {
         println!("=================================");
         println!("Discord bot is connected!");
@@ -50,6 +61,12 @@ impl EventHandler for Handler {
     async fn message(&self, ctx: Context, msg: Message) {
         if msg.author.bot {
             return;
+        }
+
+        match security::handler::handle_message(&ctx, &msg).await {
+            Ok(true) => return,
+            Ok(false) => (),
+            Err(error) => eprintln!("Security handler error: {error:#}"),
         }
 
         // Award XP for messages
@@ -90,10 +107,6 @@ impl EventHandler for Handler {
             }
         }
 
-        if let Err(e) = security::handler::handle_message(&ctx, &msg).await {
-            eprintln!("Security handler error: {:?}", e);
-        }
-
         let prefixes = ["!", ",", ".", "?"];
 
         let prefix = match prefixes
@@ -124,10 +137,9 @@ impl EventHandler for Handler {
         let args: Vec<&str> = parts.collect();
 
         println!(
-            "Command received: {}{} {:?} | Server: {:?} | User: {}",
+            "Command received: {}{} | Server: {:?} | User: {}",
             prefix,
             command_name,
-            args,
             msg.guild_id,
             msg.author.name
         );
@@ -151,6 +163,16 @@ impl EventHandler for Handler {
                 return;
             }
         }
+
+        let _economy_transaction = if matches!(
+            command_name.as_str(),
+            "pay" | "daily" | "work" | "deposit" | "withdraw" | "gamble" | "give" | "steal"
+            | "buy" | "sell" | "use" | "quest"
+        ) {
+            Some(commands::economy::storage::TRANSACTIONS.lock().await)
+        } else {
+            None
+        };
 
         match command_name.as_str() {
             // AI
@@ -188,6 +210,9 @@ impl EventHandler for Handler {
             "userinfo" | "user-info" => {
                 commands::server::userinfo::execute(&ctx, &msg, &args).await;
             }
+            "avatar" => {
+                commands::server::avatar::execute(&ctx, &msg, &args).await;
+            }
             "botinfo" | "bot-info" => {
                 commands::server::botinfo::execute(&ctx, &msg, &args).await;
             }
@@ -198,13 +223,21 @@ impl EventHandler for Handler {
                 commands::server::verify::execute(&ctx, &msg, &args).await;
             }
 
+            // Fun
+            "roll" => {
+                commands::fun::roll(&ctx, &msg, &args).await;
+            }
+            "coinflip" => {
+                commands::fun::coinflip(&ctx, &msg).await;
+            }
+
             // Security
             "security" => {
                 if let Some(guild_id) = msg.guild_id {
                     let settings = CommandSettings::load(guild_id.get());
                     if settings.is_enabled("security") {
-                        if let Err(e) = security::commands::execute(&ctx, &msg, &args).await {
-                            eprintln!("Security command error: {:?}", e);
+                        if let Err(error) = security::commands::execute(&ctx, &msg, &args).await {
+                            commands::community::Invocation::new(&ctx, &msg, &args).report_error(error).await;
                         }
                     } else {
                         let _ = msg
@@ -218,10 +251,8 @@ impl EventHandler for Handler {
                             )
                             .await;
                     }
-                } else {
-                    if let Err(e) = security::commands::execute(&ctx, &msg, &args).await {
-                        eprintln!("Security command error: {:?}", e);
-                    }
+                } else if let Err(error) = security::commands::execute(&ctx, &msg, &args).await {
+                    commands::community::Invocation::new(&ctx, &msg, &args).report_error(error).await;
                 }
             }
 
@@ -357,12 +388,13 @@ impl EventHandler for Handler {
                 }
             }
 
-            // Reuse your existing help command.
             "economy" => {
-                commands::server::help::execute(&ctx, &msg, &args).await;
+                commands::server::help::execute(&ctx, &msg, &["economy"]).await;
             }
 
-            _ => {}
+            _ => {
+                commands::community::dispatch(&ctx, &msg, &command_name, &args).await;
+            }
         }
     }
 }
@@ -372,18 +404,29 @@ fn main() -> Result<()> {
 
     dotenv::dotenv().ok();
 
+    if env::args().nth(1).as_deref() == Some("--check-scam-images") {
+        let count = SecurityManager::new().load_reference_images()?;
+        anyhow::ensure!(count > 0, "No usable scam reference images were loaded.");
+        println!("{count} distinct scam reference image hash(es) ready.");
+        return Ok(());
+    }
+
     let token = env::var("DISCORD_TOKEN")
         .expect("DISCORD_TOKEN environment variable is not set.");
 
     let intents = GatewayIntents::GUILDS
         | GatewayIntents::GUILD_MESSAGES
+        | GatewayIntents::GUILD_MESSAGE_REACTIONS
+        | GatewayIntents::DIRECT_MESSAGES
         | GatewayIntents::MESSAGE_CONTENT
         | GatewayIntents::GUILD_MEMBERS
         | GatewayIntents::GUILD_VOICE_STATES;
 
     // Load security images in blocking context before async runtime
     let security_manager = Arc::new(SecurityManager::new());
-    security_manager.load_reference_images();
+    if let Err(error) = security_manager.load_reference_images() {
+        eprintln!("Could not load scam reference images: {error:#}");
+    }
 
     // Track bot start time for uptime
     let bot_stats = Arc::new(BotStats {
@@ -410,6 +453,7 @@ fn main() -> Result<()> {
             let notification_manager_clone2 = notification_manager.clone();
 
             let http = client.http.clone();
+            tokio::spawn(commands::community::run_jobs(http.clone()));
             tokio::spawn(async move {
                 notification_manager.start(http).await;
             });

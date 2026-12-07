@@ -14,6 +14,7 @@ fastrand = "2.0"
 dotenv = "0.15"
 reqwest = { version = "0.12", features = ["json", "rustls-tls"] }
 chrono = "0.4"
+chrono-tz = "0.10"
 async-trait = "0.1"
 songbird = { version = "0.6", features = ["builtin-queue"] }
 symphonia = { version = "0.5", features = ["aac", "mp3", "isomp4", "alac"] }

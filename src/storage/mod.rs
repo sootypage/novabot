@@ -72,10 +72,12 @@ where
             format!("Failed to convert {} to JSON", file_name)
         })?;
 
-    fs::write(&path, json)
-        .with_context(|| {
-            format!("Failed to write storage file: {:?}", path)
-        })?;
+    let temp = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
+    let result = fs::write(&temp, json).and_then(|()| fs::rename(&temp, &path));
+    if result.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    result.with_context(|| format!("Failed to replace storage file: {path:?}"))?;
 
     Ok(())
 }

@@ -46,6 +46,11 @@ pub async fn log_action_details(
     channel_id: Option<u64>,
     details: Vec<(String, String)>,
 ) {
+    if let Err(error) = crate::commands::community::record_moderation(
+        guild_id, action, moderator_id, target_id, channel_id, reason,
+    ).await {
+        eprintln!("[ModLogs] Failed to record case: {error:#}");
+    }
     let settings: ServerSettings =
         match storage::load_json(guild_id, "settings.json") {
             Ok(Some(settings)) => settings,

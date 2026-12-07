@@ -24,7 +24,12 @@ pub async fn execute(ctx: &Context, msg: &Message, _args: &[&str]) {
         }
     }
 
-    user_data.wallet += REWARD;
+    user_data.daily_streak = match user_data.last_daily {
+        Some(last) if now < last.saturating_add(2 * COOLDOWN) => user_data.daily_streak.max(1).saturating_add(1),
+        _ => 1,
+    };
+    user_data.best_daily_streak = user_data.best_daily_streak.max(user_data.daily_streak);
+    user_data.wallet = user_data.wallet.saturating_add(REWARD);
     user_data.last_daily = Some(now);
 
     storage::save_user(user_id, &user_data);

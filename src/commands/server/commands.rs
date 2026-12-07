@@ -25,11 +25,18 @@ pub struct CommandSettings {
     #[serde(default = "default_true")]
     pub userinfo: bool,
     #[serde(default = "default_true")]
+    pub avatar: bool,
+    #[serde(default = "default_true")]
     pub botinfo: bool,
     #[serde(default = "default_true")]
     pub settings: bool,
     #[serde(default = "default_true")]
     pub verify: bool,
+
+    #[serde(default = "default_true")]
+    pub roll: bool,
+    #[serde(default = "default_true")]
+    pub coinflip: bool,
 
     #[serde(default = "default_true")]
     pub security: bool,
@@ -107,9 +114,12 @@ impl Default for CommandSettings {
             ping: true,
             serverinfo: true,
             userinfo: true,
+            avatar: true,
             botinfo: true,
             settings: true,
             verify: true,
+            roll: true,
+            coinflip: true,
             security: true,
 
             join: true,
@@ -155,9 +165,12 @@ impl CommandSettings {
             "ping" => self.ping,
             "serverinfo" | "server-info" => self.serverinfo,
             "userinfo" | "user-info" => self.userinfo,
+            "avatar" => self.avatar,
             "botinfo" | "bot-info" => self.botinfo,
             "settings" => self.settings,
             "verify" => self.verify,
+            "roll" => self.roll,
+            "coinflip" => self.coinflip,
             "security" => self.security,
 
             "join" => self.join,

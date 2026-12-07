@@ -11,7 +11,6 @@ use serenity::prelude::TypeMapKey;
 
 #[derive(Clone)]
 pub struct SecurityManager {
-    pub settings: Arc<tokio::sync::RwLock<SecuritySettings>>,
     pub image_detector: Arc<tokio::sync::Mutex<ImageDetector>>,
 }
 
@@ -24,34 +23,31 @@ impl SecurityManager {
         let detector = ImageDetector::new();
 
         Self {
-            settings: Arc::new(tokio::sync::RwLock::new(SecuritySettings::default())),
             image_detector: Arc::new(tokio::sync::Mutex::new(detector)),
         }
     }
 
-    pub fn load_reference_images(&self) {
-        let bot_dir = std::env::current_exe()
-            .ok()
-            .and_then(|p| p.parent().map(|p| p.to_path_buf()))
-            .unwrap_or_else(|| std::path::PathBuf::from("."));
-
-        let images_dir = bot_dir.join("scam_images");
-        let mut detector = self.image_detector.blocking_lock();
-        if let Err(e) = image_loader::load_reference_images(&mut detector, &images_dir) {
-            eprintln!("Failed to load reference images: {:?}", e);
+    pub fn load_reference_images(&self) -> anyhow::Result<usize> {
+        let directories = image_loader::reference_directories();
+        let mut detector = ImageDetector::new();
+        let mut opened_directory = false;
+        for directory in &directories {
+            if directory.is_dir() {
+                let loaded = image_loader::load_reference_images(&mut detector, directory)?;
+                println!("Loaded {loaded} scam reference image(s) from {}", directory.display());
+                opened_directory = true;
+            }
         }
-    }
-
-    pub async fn load_settings(&self, guild_id: u64) {
-        if let Ok(Some(guild_settings)) = crate::storage::load_json::<SecuritySettings>(guild_id, "security.json") {
-            let mut settings = self.settings.write().await;
-            *settings = guild_settings;
+        anyhow::ensure!(opened_directory, "No scam image directory found in {directories:?}");
+        let count = detector.reference_hashes.len();
+        *self.image_detector.blocking_lock() = detector;
+        if count == 0 {
+            eprintln!("No usable scam reference images found in {directories:?}");
         }
+        Ok(count)
     }
+}
 
-    pub async fn save_settings(&self, guild_id: u64) -> Result<(), anyhow::Error> {
-        let settings = self.settings.read().await;
-        crate::storage::save_json(guild_id, "security.json", &*settings)?;
-        Ok(())
-    }
+pub fn load_settings(guild_id: u64) -> anyhow::Result<SecuritySettings> {
+    Ok(crate::storage::load_json(guild_id, "security.json")?.unwrap_or_default())
 }

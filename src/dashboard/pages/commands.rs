@@ -27,8 +27,12 @@ pub struct CommandsForm {
     pub ping: Option<String>,
     pub serverinfo: Option<String>,
     pub userinfo: Option<String>,
+    pub avatar: Option<String>,
     pub botinfo: Option<String>,
     pub settings: Option<String>,
+
+    pub roll: Option<String>,
+    pub coinflip: Option<String>,
 
     pub verify: Option<String>,
     pub security: Option<String>,
@@ -296,6 +300,12 @@ pub async fn page(
             </div>
 
             <div class="command">
+                <label><span>!avatar</span>
+                    <input type="checkbox" name="avatar" {avatar}>
+                </label>
+            </div>
+
+            <div class="command">
                 <label><span>!botinfo</span>
                     <input type="checkbox" name="botinfo" {}>
                 </label>
@@ -304,6 +314,22 @@ pub async fn page(
             <div class="command">
                 <label><span>!settings</span>
                     <input type="checkbox" name="settings" {}>
+                </label>
+            </div>
+        </div>
+
+        <div class="category">
+            <h2>🎲 Fun</h2>
+
+            <div class="command">
+                <label><span>!roll</span>
+                    <input type="checkbox" name="roll" {roll}>
+                </label>
+            </div>
+
+            <div class="command">
+                <label><span>!coinflip</span>
+                    <input type="checkbox" name="coinflip" {coinflip}>
                 </label>
             </div>
         </div>
@@ -544,6 +570,9 @@ pub async fn page(
         checked(settings.rank),
         checked(settings.level),
         checked(settings.xpleaderboard),
+        avatar = checked(settings.avatar),
+        roll = checked(settings.roll),
+        coinflip = checked(settings.coinflip),
     );
 
     Html(html).into_response()
@@ -589,8 +618,12 @@ pub async fn save(
         ping: form.ping.is_some(),
         serverinfo: form.serverinfo.is_some(),
         userinfo: form.userinfo.is_some(),
+        avatar: form.avatar.is_some(),
         botinfo: form.botinfo.is_some(),
         settings: form.settings.is_some(),
+
+        roll: form.roll.is_some(),
+        coinflip: form.coinflip.is_some(),
 
         verify: form.verify.is_some(),
 

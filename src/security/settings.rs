@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct SecuritySettings {
     pub log_channel_id: Option<u64>,
     pub anti_raid_enabled: bool,

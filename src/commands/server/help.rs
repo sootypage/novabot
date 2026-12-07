@@ -4,7 +4,11 @@ use serenity::{
     prelude::*,
 };
 
-pub async fn execute(ctx: &Context, msg: &Message, _args: &[&str]) {
+pub async fn execute(ctx: &Context, msg: &Message, args: &[&str]) {
+    if let Some(topic) = args.first().and_then(|topic| crate::commands::community::help(&topic.to_ascii_lowercase())) {
+        let _ = msg.channel_id.say(&ctx.http, topic).await;
+        return;
+    }
     let embed = CreateEmbed::new()
         .title("📖 NovaBot Help Centre")
         .description(
@@ -82,7 +86,19 @@ pub async fn execute(ctx: &Context, msg: &Message, _args: &[&str]) {
              `ping` — Check bot response time\n\
              `serverinfo` — View server information\n\
              `userinfo [@user]` — View user information\n\
+             `avatar [@user]` — View a Discord avatar\n\
              `botinfo` — View bot information",
+            false,
+        )
+        .field(
+            "🎲 Fun",
+            "`roll [sides]` — Roll a die with 2 to 100 sides (default 6)\n\
+             `coinflip` — Flip a coin",
+            false,
+        )
+        .field(
+            "More commands",
+            "Use !help with moderation, tickets, roles, events, games, economy, or staff for the full command list.",
             false,
         )
         .color(0x5865F2)

@@ -5,6 +5,8 @@ use serenity::{
     prelude::Context,
 };
 
+static SETTINGS_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 pub async fn execute(ctx: &Context, msg: &Message, args: &[&str]) -> Result<()> {
     let manager = {
         let data = ctx.data.read().await;
@@ -37,7 +39,9 @@ pub async fn execute(ctx: &Context, msg: &Message, args: &[&str]) -> Result<()> 
                  • `exemptrole @role` - Exempt a role from security\n\
                  • `exemptuser @user` - Exempt a user from security\n\
                  • `scamdetection on/off` - Enable/disable scam image detection\n\
-                 • `reloadimages` - Reload reference images from scam_images directory",
+                 • `reloadimages` - Reload reference images from scam_images directory\n\
+                 • `status` - Show the image count and current security settings\n\
+                 • `incidents` - DM recent security incidents to staff",
             )
             .await?;
         return Ok(());
@@ -46,7 +50,15 @@ pub async fn execute(ctx: &Context, msg: &Message, args: &[&str]) -> Result<()> 
     let subcommand = args[0].to_lowercase();
     let guild_id = msg.guild_id.ok_or_else(|| anyhow::anyhow!("This command can only be used in a server"))?;
 
+    let command = crate::commands::community::Invocation::new(ctx, msg, args);
+    command.require_guild(serenity::all::Permissions::MANAGE_GUILD).await?;
+    let _settings_lock = SETTINGS_LOCK.lock().await;
+    let mut settings = super::load_settings(guild_id.get())?;
+
     match subcommand.as_str() {
+        "status" | "incidents" => {
+            crate::commands::community::staff::security_status(&command, &settings, &subcommand).await?;
+        }
         "setup" => {
             if args.len() < 2 {
                 msg.channel_id
@@ -55,13 +67,12 @@ pub async fn execute(ctx: &Context, msg: &Message, args: &[&str]) -> Result<()> 
                 return Ok(());
             }
 
-            let channel_id = crate::commands::helpers::parse_channel_id(args[1]);
+            let channel = command.channel(command.channel_arg(1)?).await?;
+            let channel_id = channel.id.get();
 
-            let mut settings = manager.settings.write().await;
             settings.log_channel_id = Some(channel_id);
-            drop(settings);
 
-            manager.save_settings(guild_id.get()).await?;
+            crate::storage::save_json(guild_id.get(), "security.json", &settings)?;
 
             msg.channel_id
                 .say(&ctx.http, format!("Security log channel set to <#{}>", channel_id))
@@ -87,11 +98,9 @@ pub async fn execute(ctx: &Context, msg: &Message, args: &[&str]) -> Result<()> 
                 }
             };
 
-            let mut settings = manager.settings.write().await;
             settings.anti_raid_enabled = enabled;
-            drop(settings);
 
-            manager.save_settings(guild_id.get()).await?;
+            crate::storage::save_json(guild_id.get(), "security.json", &settings)?;
 
             msg.channel_id
                 .say(
@@ -120,11 +129,9 @@ pub async fn execute(ctx: &Context, msg: &Message, args: &[&str]) -> Result<()> 
                 }
             };
 
-            let mut settings = manager.settings.write().await;
             settings.anti_spam_enabled = enabled;
-            drop(settings);
 
-            manager.save_settings(guild_id.get()).await?;
+            crate::storage::save_json(guild_id.get(), "security.json", &settings)?;
 
             msg.channel_id
                 .say(
@@ -153,11 +160,9 @@ pub async fn execute(ctx: &Context, msg: &Message, args: &[&str]) -> Result<()> 
                 }
             };
 
-            let mut settings = manager.settings.write().await;
             settings.anti_nuke_enabled = enabled;
-            drop(settings);
 
-            manager.save_settings(guild_id.get()).await?;
+            crate::storage::save_json(guild_id.get(), "security.json", &settings)?;
 
             msg.channel_id
                 .say(
@@ -177,11 +182,9 @@ pub async fn execute(ctx: &Context, msg: &Message, args: &[&str]) -> Result<()> 
 
             let link = args[1].to_lowercase();
 
-            let mut settings = manager.settings.write().await;
             settings.blocked_links.insert(link);
-            drop(settings);
 
-            manager.save_settings(guild_id.get()).await?;
+            crate::storage::save_json(guild_id.get(), "security.json", &settings)?;
 
             msg.channel_id
                 .say(&ctx.http, format!("Blocked link: {}", args[1]))
@@ -198,11 +201,9 @@ pub async fn execute(ctx: &Context, msg: &Message, args: &[&str]) -> Result<()> 
 
             let link = args[1].to_lowercase();
 
-            let mut settings = manager.settings.write().await;
             settings.blocked_links.remove(&link);
-            drop(settings);
 
-            manager.save_settings(guild_id.get()).await?;
+            crate::storage::save_json(guild_id.get(), "security.json", &settings)?;
 
             msg.channel_id
                 .say(&ctx.http, format!("Unblocked link: {}", args[1]))
@@ -219,11 +220,9 @@ pub async fn execute(ctx: &Context, msg: &Message, args: &[&str]) -> Result<()> 
 
             let word = args[1].to_lowercase();
 
-            let mut settings = manager.settings.write().await;
             settings.blocked_words.insert(word);
-            drop(settings);
 
-            manager.save_settings(guild_id.get()).await?;
+            crate::storage::save_json(guild_id.get(), "security.json", &settings)?;
 
             msg.channel_id
                 .say(&ctx.http, format!("Blocked word: {}", args[1]))
@@ -240,11 +239,9 @@ pub async fn execute(ctx: &Context, msg: &Message, args: &[&str]) -> Result<()> 
 
             let word = args[1].to_lowercase();
 
-            let mut settings = manager.settings.write().await;
             settings.blocked_words.remove(&word);
-            drop(settings);
 
-            manager.save_settings(guild_id.get()).await?;
+            crate::storage::save_json(guild_id.get(), "security.json", &settings)?;
 
             msg.channel_id
                 .say(&ctx.http, format!("Unblocked word: {}", args[1]))
@@ -261,11 +258,9 @@ pub async fn execute(ctx: &Context, msg: &Message, args: &[&str]) -> Result<()> 
 
             let role_id = crate::commands::helpers::parse_role_id(args[1]);
 
-            let mut settings = manager.settings.write().await;
             settings.exempt_roles.insert(role_id);
-            drop(settings);
 
-            manager.save_settings(guild_id.get()).await?;
+            crate::storage::save_json(guild_id.get(), "security.json", &settings)?;
 
             msg.channel_id
                 .say(&ctx.http, format!("Exempted role from security checks"))
@@ -282,11 +277,9 @@ pub async fn execute(ctx: &Context, msg: &Message, args: &[&str]) -> Result<()> 
 
             let user_id = crate::commands::helpers::parse_user_id(args[1]);
 
-            let mut settings = manager.settings.write().await;
             settings.exempt_users.insert(user_id);
-            drop(settings);
 
-            manager.save_settings(guild_id.get()).await?;
+            crate::storage::save_json(guild_id.get(), "security.json", &settings)?;
 
             msg.channel_id
                 .say(&ctx.http, format!("Exempted user from security checks"))
@@ -312,11 +305,9 @@ pub async fn execute(ctx: &Context, msg: &Message, args: &[&str]) -> Result<()> 
                 }
             };
 
-            let mut settings = manager.settings.write().await;
             settings.scam_image_detection_enabled = enabled;
-            drop(settings);
 
-            manager.save_settings(guild_id.get()).await?;
+            crate::storage::save_json(guild_id.get(), "security.json", &settings)?;
 
             msg.channel_id
                 .say(
@@ -331,12 +322,12 @@ pub async fn execute(ctx: &Context, msg: &Message, args: &[&str]) -> Result<()> 
 
         "reloadimages" => {
             let manager_clone = manager.clone();
-            let _ = tokio::task::spawn_blocking(move || {
-                manager_clone.load_reference_images();
-            }).await;
+            let loaded = tokio::task::spawn_blocking(move || {
+                manager_clone.load_reference_images()
+            }).await??;
 
             msg.channel_id
-                .say(&ctx.http, "Reference images reloaded from scam_images directory.")
+                .say(&ctx.http, format!("Loaded {} distinct scam reference image(s).", loaded))
                 .await?;
         }
 

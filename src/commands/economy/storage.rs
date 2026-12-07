@@ -3,6 +3,8 @@ use std::collections::HashMap;
 
 use crate::storage;
 
+pub static TRANSACTIONS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct EconomyData {
     #[serde(default)]
@@ -37,6 +39,14 @@ pub struct UserData {
 
     #[serde(default)]
     pub inventory: HashMap<String, u64>,
+    #[serde(default)]
+    pub badge: Option<String>,
+    #[serde(default)]
+    pub daily_streak: u64,
+    #[serde(default)]
+    pub best_daily_streak: u64,
+    #[serde(default)]
+    pub last_quest: Option<i64>,
 }
 
 const FILE_NAME: &str = "economy.json";
@@ -75,9 +85,8 @@ pub fn set_bank(data: &mut EconomyData, user_id: u64, amount: i64) {
 
 // New per-user storage functions
 pub fn load_user(user_id: u64) -> UserData {
-    match storage::load_json(user_id, "user_economy.json") {
-        Ok(Some(data)) => data,
-        Ok(None) => UserData::default(),
+    match load_user_checked(user_id) {
+        Ok(data) => data,
         Err(error) => {
             eprintln!("Failed to load user economy data: {error:?}");
             UserData::default()
@@ -85,8 +94,16 @@ pub fn load_user(user_id: u64) -> UserData {
     }
 }
 
+pub fn load_user_checked(user_id: u64) -> anyhow::Result<UserData> {
+    Ok(storage::load_json(user_id, "user_economy.json")?.unwrap_or_default())
+}
+
+pub fn save_user_checked(user_id: u64, data: &UserData) -> anyhow::Result<()> {
+    storage::save_json(user_id, "user_economy.json", data)
+}
+
 pub fn save_user(user_id: u64, data: &UserData) {
-    if let Err(error) = storage::save_json(user_id, "user_economy.json", data) {
+    if let Err(error) = save_user_checked(user_id, data) {
         eprintln!("Failed to save user economy data: {error:?}");
     }
 }
