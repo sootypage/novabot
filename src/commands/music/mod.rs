@@ -124,9 +124,17 @@ pub(crate) async fn fetch_playlist(playlist_url: &str) -> Result<Vec<(String, St
             .unwrap_or("Unknown title")
             .to_string();
 
-        // Use a direct video URL for each queued track so that each
-        // playlist item is played individually.
-        tracks.push((title, format!("https://www.youtube.com/watch?v={}", id)));
+        // Prefer the entry's real page URL — YouTube Music playlists point
+        // at music.youtube.com, and many of those tracks don't exist on
+        // regular youtube.com watch URLs.
+        let video_url = entry["webpage_url"]
+            .as_str()
+            .or_else(|| entry["url"].as_str())
+            .filter(|url| url.starts_with("http"))
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("https://www.youtube.com/watch?v={}", id));
+
+        tracks.push((title, video_url));
     }
 
     if tracks.is_empty() {

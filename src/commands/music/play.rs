@@ -5,7 +5,10 @@ use reqwest::Client;
 use serenity::{
     builder::{CreateEmbed, CreateMessage},
     client::Context,
-    model::channel::Message,
+    model::{
+        channel::Message,
+        id::GuildId,
+    },
 };
 
 use songbird::{
@@ -41,6 +44,26 @@ pub async fn execute(ctx: &Context, msg: &Message, args: &[&str]) {
     // A URL containing list= is treated as a playlist.
     let is_playlist = is_url && query.contains("list=");
 
+    // Acknowledge immediately, then do the (potentially slow) yt-dlp
+    // lookups and queueing in the background so the bot stays responsive.
+    say(ctx, msg, "⏳ On it — resolving your music...").await;
+
+    let ctx = ctx.clone();
+    let msg = msg.clone();
+
+    tokio::spawn(async move {
+        queue_music(&ctx, &msg, guild_id, query, is_url, is_playlist).await;
+    });
+}
+
+async fn queue_music(
+    ctx: &Context,
+    msg: &Message,
+    guild_id: GuildId,
+    query: String,
+    is_url: bool,
+    is_playlist: bool,
+) {
     let manager = match songbird::get(ctx).await {
         Some(manager) => manager.clone(),
         None => {
@@ -96,44 +119,74 @@ pub async fn execute(ctx: &Context, msg: &Message, args: &[&str]) {
         }
     };
 
-    let mut handler = handler_lock.lock().await;
     let http_client = Client::new();
-
-    let starting_position = handler.queue().len() + 1;
     let total = tracks_to_add.len();
 
-    for (index, (title, source_url)) in tracks_to_add.iter().enumerate() {
-        let source = if is_url {
-            YoutubeDl::new(http_client.clone(), source_url.clone())
-        } else {
-            YoutubeDl::new_search(http_client.clone(), source_url.clone())
-        };
+    let starting_position = {
+        let handler = handler_lock.lock().await;
+        handler.queue().len() + 1
+    };
 
-        let track = Track::new_with_data(source.into(), Arc::new(title.clone()));
-        let track_handle = handler.enqueue(track).await;
+    // Enqueue in small batches, releasing the voice-handler lock between
+    // chunks so commands like !skip/!queue/!play stay responsive while a
+    // large playlist is being added.
+    const BATCH: usize = 10;
 
-        
-if let Err(error) = track_handle
-    .add_event(Event::Track(TrackEvent::Error), TrackErrorNotifier)
-{
-    eprintln!(
-        "[Music] Could not attach track error listener: {:?}",
-        error
-    );
-}
+    for (batch_index, chunk) in tracks_to_add.chunks(BATCH).enumerate() {
+        let mut handler = handler_lock.lock().await;
 
+        for (index, (title, source_url)) in chunk.iter().enumerate() {
+            let item_number = batch_index * BATCH + index + 1;
 
-        println!(
-            "[Music] Queued: {:?} (guild {}, playlist item {}/{})",
-            title,
-            guild_id,
-            index + 1,
-            total
-        );
+            let source = if is_url {
+                YoutubeDl::new(http_client.clone(), source_url.clone())
+            } else {
+                YoutubeDl::new_search(http_client.clone(), source_url.clone())
+            };
+
+            let track = Track::new_with_data(source.into(), Arc::new(title.clone()));
+            let track_handle = handler.enqueue(track).await;
+
+            if let Err(error) = track_handle
+                .add_event(Event::Track(TrackEvent::Error), TrackErrorNotifier)
+            {
+                eprintln!(
+                    "[Music] Could not attach track error listener: {:?}",
+                    error
+                );
+            }
+
+            println!(
+                "[Music] Queued: {:?} (guild {}, playlist item {}/{})",
+                title, guild_id, item_number, total
+            );
+        }
+
+        drop(handler);
+        tokio::task::yield_now().await;
+    }
+
+    // If the 24/7 radio is currently playing, skip it so the user's
+    // music starts immediately instead of waiting for the song to end.
+    {
+        let mut handler = handler_lock.lock().await;
+
+        let is_radio = handler
+            .queue()
+            .current()
+            .map(|current| current.data::<String>().starts_with("📻 "))
+            .unwrap_or(false);
+
+        if is_radio {
+            if let Err(error) = handler.queue().skip() {
+                eprintln!("[Music] Could not skip radio track: {:?}", error);
+            } else {
+                println!("[Music] Skipped radio track for user request (guild {guild_id})");
+            }
+        }
     }
 
     let end_position = starting_position + total.saturating_sub(1);
-    drop(handler);
 
     let description = if is_playlist {
         format!(

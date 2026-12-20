@@ -246,6 +246,7 @@ pub fn help(topic: &str) -> Option<&'static str> {
         "automod" => Some("**Automod**\n!automod on/off — master switch\n!automod spam|caps|invites|mentions|repeats|links|words on/off\n!automod status — show current filters\nCommands (messages starting with ! , . ?) are exempt from filters."),
         "music" => Some("**Music**\n!join · !leave · !play <song/URL/playlist> · !skip · !pause · !resume\n!stop · !queue · !nowplaying · !volume <1-100> · !playlist\nSet RADIO_PLAYLIST_URL in .env for 24/7 radio when the queue is empty."),
         "ai" => Some("**AI chat**\nMention NovaBot or use !ai setup to mark an AI channel.\n!ai on/off · !ai status · !ai help"),
+        "changelog" | "updates" | "patchnotes" => Some("**Changelog**\n!changelog set #channel — post update notes there when the bot version changes\n!changelog — show the latest changelog here\n!changelog status · !changelog disable"),
         _ => None,
     }
 }

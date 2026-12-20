@@ -1,4 +1,5 @@
 mod ai;
+mod changelog;
 mod commands;
 mod dashboard;
 mod events;
@@ -47,12 +48,18 @@ impl EventHandler for Handler {
     async fn reaction_remove(&self, ctx: Context, reaction: serenity::all::Reaction) {
         commands::community::reaction(&ctx, reaction, false).await;
     }
-    async fn ready(&self, _ctx: Context, ready: Ready) {
+    async fn ready(&self, ctx: Context, ready: Ready) {
         println!("=================================");
         println!("Discord bot is connected!");
         println!("Logged in as: {}", ready.user.name);
         println!("Bot is ready.");
         println!("=================================");
+
+        // Announce changelog updates to configured channels (once per version).
+        let http = ctx.http.clone();
+        tokio::spawn(async move {
+            changelog::announce_updates(&http).await;
+        });
     }
 
     async fn guild_member_addition(&self, ctx: Context, member: Member) {
@@ -332,6 +339,29 @@ impl EventHandler for Handler {
             // Temp voice channels
             "tempvoice" | "temp-voice" => {
                 tempvoice::command(&ctx, &msg, &args).await;
+            }
+
+            // Changelog
+            "changelog" | "updates" | "patchnotes" => {
+                if let Some(guild_id) = msg.guild_id {
+                    let settings = CommandSettings::load(guild_id.get());
+                    if settings.is_enabled("changelog") {
+                        changelog::command(&ctx, &msg, &args).await;
+                    } else {
+                        let _ = msg
+                            .channel_id
+                            .say(
+                                &ctx.http,
+                                format!(
+                                    "❌ The `{}{}` command has been disabled on this server.",
+                                    prefix, command_name
+                                ),
+                            )
+                            .await;
+                    }
+                } else {
+                    changelog::command(&ctx, &msg, &args).await;
+                }
             }
 
             // Economy

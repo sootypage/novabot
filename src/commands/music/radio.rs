@@ -10,7 +10,7 @@ use songbird::{input::YoutubeDl, tracks::Track, Songbird};
 
 use super::{fetch_playlist, TrackErrorNotifier};
 
-const TICK: Duration = Duration::from_secs(5);
+const TICK: Duration = Duration::from_secs(2);
 
 type RadioTracks = Arc<Vec<(String, String)>>;
 
@@ -74,7 +74,10 @@ fn next_index(guild_id: GuildId, len: usize) -> usize {
         Err(_) => return 0,
     };
 
-    let index = indices.entry(guild_id).or_insert(0);
+    // Random starting position so servers don't all play the same song.
+    let index = indices
+        .entry(guild_id)
+        .or_insert_with(|| fastrand::usize(..len.max(1)));
     let current = *index;
     *index = (*index + 1) % len.max(1);
     current
