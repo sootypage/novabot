@@ -1,3 +1,4 @@
+pub mod automod;
 pub mod commands;
 pub mod handler;
 pub mod image_detector;

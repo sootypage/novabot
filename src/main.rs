@@ -6,6 +6,7 @@ mod leveling;
 mod notifications;
 mod security;
 mod storage;
+mod tempvoice;
 
 use anyhow::Result;
 
@@ -55,7 +56,19 @@ impl EventHandler for Handler {
     }
 
     async fn guild_member_addition(&self, ctx: Context, member: Member) {
+        if let Err(error) = security::handler::handle_member_join(&ctx, &member).await {
+            eprintln!("Security join handler error: {error:#}");
+        }
         events::greeting::member_joined(&ctx, &member).await;
+    }
+
+    async fn voice_state_update(
+        &self,
+        ctx: Context,
+        _old: Option<serenity::model::voice::VoiceState>,
+        new: serenity::model::voice::VoiceState,
+    ) {
+        tempvoice::handle_voice_state(&ctx, _old.as_ref(), &new).await;
     }
 
     async fn message(&self, ctx: Context, msg: Message) {
@@ -231,6 +244,31 @@ impl EventHandler for Handler {
                 commands::fun::coinflip(&ctx, &msg).await;
             }
 
+            // Automod
+            "automod" => {
+                if let Some(guild_id) = msg.guild_id {
+                    let settings = CommandSettings::load(guild_id.get());
+                    if settings.is_enabled("automod") {
+                        if let Err(error) = security::automod::execute(&ctx, &msg, &args).await {
+                            commands::community::Invocation::new(&ctx, &msg, &args).report_error(error).await;
+                        }
+                    } else {
+                        let _ = msg
+                            .channel_id
+                            .say(
+                                &ctx.http,
+                                format!(
+                                    "❌ The `{}{}` command has been disabled on this server.",
+                                    prefix, command_name
+                                ),
+                            )
+                            .await;
+                    }
+                } else if let Err(error) = security::automod::execute(&ctx, &msg, &args).await {
+                    commands::community::Invocation::new(&ctx, &msg, &args).report_error(error).await;
+                }
+            }
+
             // Security
             "security" => {
                 if let Some(guild_id) = msg.guild_id {
@@ -289,6 +327,11 @@ impl EventHandler for Handler {
             }
             "playlist" => {
                 commands::music::playlist::execute(&ctx, &msg, &args).await;
+            }
+
+            // Temp voice channels
+            "tempvoice" | "temp-voice" => {
+                tempvoice::command(&ctx, &msg, &args).await;
             }
 
             // Economy
@@ -447,6 +490,23 @@ fn main() -> Result<()> {
                 .event_handler(Handler)
                 .register_songbird()
                 .await?;
+
+            // 24/7 radio: keep voice channels playing the configured
+            // playlist whenever their queue runs dry.
+            if let Ok(playlist_url) = env::var("RADIO_PLAYLIST_URL") {
+                if !playlist_url.trim().is_empty() {
+                    if let Some(voice) = client
+                        .data
+                        .read()
+                        .await
+                        .get::<songbird::SongbirdKey>()
+                        .cloned()
+                    {
+                        println!("Radio playlist configured: {playlist_url}");
+                        tokio::spawn(commands::music::radio::run(voice, playlist_url));
+                    }
+                }
+            }
 
             let notification_manager = NotificationManager::new();
             let notification_manager_clone = notification_manager.clone();

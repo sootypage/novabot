@@ -17,6 +17,7 @@ chrono = "0.4"
 chrono-tz = "0.10"
 async-trait = "0.1"
 songbird = { version = "0.6", features = ["builtin-queue"] }
+opus2 = { version = "0.4", features = ["bundled"] }
 symphonia = { version = "0.5", features = ["aac", "mp3", "isomp4", "alac"] }
 base64 = "0.22"
 md5 = "0.7"

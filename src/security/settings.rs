@@ -13,6 +13,16 @@ pub struct SecuritySettings {
     pub scam_image_detection_enabled: bool,
     pub exempt_roles: HashSet<u64>,
     pub exempt_users: HashSet<u64>,
+
+    // Automod filters (all gated by `automod_enabled` except links/words,
+    // which keep their own switches and default to on).
+    pub automod_enabled: bool,
+    pub caps_enabled: bool,
+    pub invite_enabled: bool,
+    pub mention_enabled: bool,
+    pub repeat_enabled: bool,
+    pub blocked_links_enabled: bool,
+    pub blocked_words_enabled: bool,
 }
 
 impl Default for SecuritySettings {
@@ -27,6 +37,13 @@ impl Default for SecuritySettings {
             scam_image_detection_enabled: true,
             exempt_roles: HashSet::new(),
             exempt_users: HashSet::new(),
+            automod_enabled: false,
+            caps_enabled: true,
+            invite_enabled: true,
+            mention_enabled: true,
+            repeat_enabled: true,
+            blocked_links_enabled: true,
+            blocked_words_enabled: true,
         }
     }
 }

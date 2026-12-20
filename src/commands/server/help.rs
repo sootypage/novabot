@@ -1,109 +1,66 @@
 use serenity::{
-    builder::{CreateEmbed, CreateMessage},
+    builder::{CreateEmbed, CreateEmbedFooter, CreateMessage},
     model::channel::Message,
     prelude::*,
 };
 
 pub async fn execute(ctx: &Context, msg: &Message, args: &[&str]) {
-    if let Some(topic) = args.first().and_then(|topic| crate::commands::community::help(&topic.to_ascii_lowercase())) {
+    if let Some(topic) = args.first().and_then(|topic| crate::commands::community::help(&topic.to_lowercase())) {
         let _ = msg.channel_id.say(&ctx.http, topic).await;
         return;
     }
+
     let embed = CreateEmbed::new()
-        .title("📖 NovaBot Help Centre")
+        .title("🤖 NovaBot")
         .description(
-            "Welcome to **NovaBot**! Here are the available commands.\n\
-             Use any of the supported prefixes: `!` `,` `.` `?`",
+            "Your all-in-one community bot.\n\
+             Prefixes: `!` `,` `.` `?` — use `!help <topic>` for details.",
         )
         .field(
             "🛡️ Moderation",
-            "`ban <user_id> [reason]` — Ban a member\n\
-             `kick <user_id>` — Kick a member\n\
-             `unban <user_id>` — Unban a member\n\
-             `warn <user_id> <reason>` — Warn a member\n\
-             `warnings <user_id>` — View warnings",
-            false,
+            "`ban` `kick` `unban` `warn` `warnings`\n\
+             `timeout` `purge` `lockdown` `nick` `modnote`",
+            true,
         )
         .field(
-            "🔒 Security",
-            "`security setup #channel` — Set security log channel\n\
-             `security antiraid on/off` — Toggle anti-raid\n\
-             `security antispam on/off` — Toggle anti-spam\n\
-             `security antinuke on/off` — Toggle anti-nuke\n\
-             `security blocklink <url>` — Block a link\n\
-             `security blockword <word>` — Block a word\n\
-             `security exemptrole @role` — Exempt a role\n\
-             `security exemptuser @user` — Exempt a user\n\
-             `security scamdetection on/off` — Toggle scam detection\n\
-             `security reloadimages` — Reload scam images",
-            false,
-        )
-        .field(
-            "⚙️ Server Configuration",
-            "`settings` — View server settings\n\
-             `verify` — Verify yourself",
-            false,
+            "🤖 AI & Security",
+            "Mention me or `!ai setup` for AI chat\n\
+             `!automod` `!security` — anti-raid, spam,\n\
+             scam detection & more",
+            true,
         )
         .field(
             "🎵 Music",
-            "`join` — Join your voice channel\n\
-             `leave` — Leave the voice channel\n\
-             `play <song>` — Play a song or playlist\n\
-             `skip` — Skip the current song\n\
-             `pause` — Pause playback\n\
-             `resume` — Resume playback\n\
-             `stop` — Stop playback\n\
-             `queue` — View the music queue\n\
-             `nowplaying` — Show the current song\n\
-             `volume <1-100>` — Change volume\n\
-             `playlist` — Manage playlists",
-            false,
+            "`join` `leave` `play` `skip` `pause` `resume`\n\
+             `stop` `queue` `nowplaying` `volume` `playlist`\n\
+             📻 Radio plays automatically when idle",
+            true,
         )
         .field(
-            "💰 Economy",
-            "`balance [@user]` — Check wallet and bank balance\n\
-             `pay @user <amount>` — Pay another member\n\
-             `give @user <amount>` — Give coins to someone\n\
-             `daily` — Claim your daily reward ($1000)\n\
-             `work` — Earn money by working (50-200)\n\
-             `deposit <amount|all>` — Deposit money\n\
-             `withdraw <amount|all>` — Withdraw money\n\
-             `gamble <amount>` — Gamble your coins (50% win)\n\
-             `steal @user` — Try to steal from someone (30% success)\n\
-             `leaderboard` — View the richest members",
-            false,
+            "🎉 Community",
+            "`!giveaway start #channel 1h prize`\n\
+             `!tempvoice setup #channel` — join-to-create VC\n\
+             `!ticket` `!report` `!event` `!remindme`\n\
+             `!reactionrole` `!rules` `!quarantine`",
+            true,
         )
         .field(
-            "📊 Leveling",
-            "`rank [@user]` — Check your rank and XP\n\
-             `level [@user]` — Check your level\n\
-             `xpleaderboard` — View the highest levels",
-            false,
+            "� Economy & Levels",
+            "`balance` `daily` `work` `pay` `gamble` `steal`\n\
+             `deposit` `withdraw` `leaderboard` `shop`\n\
+             `rank` `level` `xpleaderboard` `quest`",
+            true,
         )
         .field(
-            "ℹ️ Information",
-            "`help` — Show this help menu\n\
-             `ping` — Check bot response time\n\
-             `serverinfo` — View server information\n\
-             `userinfo [@user]` — View user information\n\
-             `avatar [@user]` — View a Discord avatar\n\
-             `botinfo` — View bot information",
-            false,
-        )
-        .field(
-            "🎲 Fun",
-            "`roll [sides]` — Roll a die with 2 to 100 sides (default 6)\n\
-             `coinflip` — Flip a coin",
-            false,
-        )
-        .field(
-            "More commands",
-            "Use !help with moderation, tickets, roles, events, games, economy, or staff for the full command list.",
-            false,
+            "🎲 Fun & Info",
+            "`joke` `roll` `coinflip` `trivia` `hangman`\n\
+             `connect4` `rps`\n\
+             `help` `ping` `serverinfo` `userinfo` `botinfo`",
+            true,
         )
         .color(0x5865F2)
-        .footer(serenity::builder::CreateEmbedFooter::new(
-            format!("Requested by {}", msg.author.name),
+        .footer(CreateEmbedFooter::new(
+            "Topics: moderation · tickets · events · games · economy · staff · roles · voice · giveaways · automod",
         ))
         .timestamp(serenity::model::Timestamp::now());
 

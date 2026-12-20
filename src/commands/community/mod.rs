@@ -1,6 +1,7 @@
 mod economy;
 mod events;
 mod games;
+mod giveaways;
 mod moderation;
 mod roles;
 pub mod staff;
@@ -240,6 +241,11 @@ pub fn help(topic: &str) -> Option<&'static str> {
         "shop" | "economy" | "leveling" => Some("**Economy and leveling**\n!shop · !buy <item> · !inventory · !use <item> · !sell <item>\n!profile [@user] · !achievements · !rewards · !quest [claim] · !streak\n!balance [@user] · !daily · !work · !leaderboard\n!pay @user <amount> · !give @user <amount> · !steal @user · !gamble <amount>\n!deposit <amount|all> · !withdraw <amount|all>\n!rank [@user] · !level [@user] · !xpleaderboard"),
         "staff" | "security" => Some("**Security and staff**\n!security status · !security incidents · !security reloadimages\n!quarantine setup @role · !quarantine @user [reason] · !quarantine release @user\n!inviteaudit · !permissions @user [#channel] · !botcheck [#channel] · !audit [action]\n!config show [settings|commands|security] · !config export"),
         "roles" => Some("**Reaction roles and rules**\n!reactionrole add #channel <message ID> <emoji> @role\n!reactionrole remove #channel <message ID> <emoji> · !reactionrole list\n!rules · !rules set #channel · !patchnotes [version]"),
+        "voice" | "tempvoice" | "vc" => Some("**Temp voice channels**\n!tempvoice setup #voice-channel [#category] — join the hub to create a personal channel\n!tempvoice — show the current configuration\n!tempvoice disable — turn temp voice off\nPersonal channels delete themselves when empty."),
+        "giveaways" | "giveaway" => Some("**Giveaways**\n!giveaway start #channel 1h [winners] <prize> — members enter by reacting 🎉\n!giveaway end <id> — end early and draw a winner\n!giveaway reroll <id> — draw again (previous winners excluded)\n!giveaway list — show active giveaways"),
+        "automod" => Some("**Automod**\n!automod on/off — master switch\n!automod spam|caps|invites|mentions|repeats|links|words on/off\n!automod status — show current filters\nCommands (messages starting with ! , . ?) are exempt from filters."),
+        "music" => Some("**Music**\n!join · !leave · !play <song/URL/playlist> · !skip · !pause · !resume\n!stop · !queue · !nowplaying · !volume <1-100> · !playlist\nSet RADIO_PLAYLIST_URL in .env for 24/7 radio when the queue is empty."),
+        "ai" => Some("**AI chat**\nMention NovaBot or use !ai setup to mark an AI channel.\n!ai on/off · !ai status · !ai help"),
         _ => None,
     }
 }
@@ -255,6 +261,7 @@ pub async fn dispatch(ctx: &Context, msg: &Message, name: &str, args: &[&str]) {
         | "audit" | "config" => staff::execute(&command, name).await,
         "remindme" | "reminders" | "reminder" | "event" | "countdown" | "timestamp"
         | "timezone" | "time" => events::execute(&command, name).await,
+        "giveaway" | "giveaways" => giveaways::execute(&command, name).await,
         "joke" | "hangman" | "trivia" | "connect4" | "rps" => games::execute(&command, name).await,
         "shop" | "buy" | "inventory" | "use" | "sell" | "profile" | "achievements" | "rewards"
         | "quest" | "streak" => economy::execute(&command, name).await,
@@ -299,6 +306,9 @@ pub async fn run_jobs(http: Arc<Http>) {
             }
             if let Err(error) = events::deliver_reminders(&http, id).await {
                 eprintln!("Reminders for {id}: {error:#}");
+            }
+            if let Err(error) = giveaways::deliver(&http, id).await {
+                eprintln!("Giveaways for {id}: {error:#}");
             }
         }
     }

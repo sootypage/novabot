@@ -1,7 +1,6 @@
-use std::{process::Command, sync::Arc};
+use std::sync::Arc;
 
 use reqwest::Client;
-use serde_json::Value;
 
 use serenity::{
     builder::{CreateEmbed, CreateMessage},
@@ -10,12 +9,12 @@ use serenity::{
 };
 
 use songbird::{
-    events::{Event, EventContext, EventHandler as VoiceEventHandler, TrackEvent},
+    events::{Event, TrackEvent},
     input::YoutubeDl,
     tracks::Track,
 };
 
-use super::{say, user_voice_channel};
+use super::{fetch_playlist, say, user_voice_channel, TrackErrorNotifier};
 
 pub async fn execute(ctx: &Context, msg: &Message, args: &[&str]) {
     if args.is_empty() {
@@ -74,119 +73,19 @@ pub async fn execute(ctx: &Context, msg: &Message, args: &[&str]) {
 
     // Resolve playlist entries outside the voice-handler lock.
     let tracks_to_add: Vec<(String, String)> = if is_playlist {
-        let playlist_url = query.clone();
-
-        let result = tokio::task::spawn_blocking(move || {
-            Command::new("yt-dlp")
-                .args([
-                    "--flat-playlist",
-                    "--dump-single-json",
-                    "--no-warnings",
-                    "--ignore-errors",
-                    "--yes-playlist",
-                    &playlist_url,
-                ])
-                .output()
-        })
-        .await;
-
-        let output = match result {
-            Ok(Ok(output)) => output,
-            Ok(Err(error)) => {
-                eprintln!("[Music] Could not start yt-dlp: {:?}", error);
-                say(
-                    ctx,
-                    msg,
-                    "❌ Couldn't run yt-dlp. Make sure `yt-dlp.exe` is available on NovaBot's PATH.",
-                )
-                .await;
-                return;
+        match fetch_playlist(&query).await {
+            Ok(tracks) => {
+                println!("[Music] Queued {} playlist tracks", tracks.len());
+                tracks
             }
             Err(error) => {
-                eprintln!("[Music] Playlist task failed: {:?}", error);
-                say(ctx, msg, "❌ The playlist lookup failed.").await;
+                say(ctx, msg, &error).await;
                 return;
             }
-        };
-
-        if !output.status.success() {
-            eprintln!(
-                "[Music] yt-dlp playlist error: {}",
-                String::from_utf8_lossy(&output.stderr)
-            );
-            say(
-                ctx,
-                msg,
-                "❌ Couldn't read that playlist. Check that the playlist is public and that yt-dlp can access it.",
-            )
-            .await;
-            return;
         }
-
-        let data: Value = match serde_json::from_slice(&output.stdout) {
-            Ok(data) => data,
-            Err(error) => {
-                eprintln!("[Music] Could not parse playlist JSON: {:?}", error);
-                say(ctx, msg, "❌ Couldn't read the playlist information.").await;
-                return;
-            }
-        };
-
-        let playlist_title = data["title"]
-            .as_str()
-            .unwrap_or("YouTube Playlist")
-            .to_string();
-
-        let entries = match data["entries"].as_array() {
-            Some(entries) => entries,
-            None => {
-                say(ctx, msg, "❌ No songs were found in that playlist.").await;
-                return;
-            }
-        };
-
-        let mut tracks = Vec::new();
-
-        for entry in entries {
-            // Unavailable/private entries may have no ID.
-            let id = match entry["id"].as_str() {
-                Some(id) if !id.is_empty() => id,
-                _ => continue,
-            };
-
-            let title = entry["title"]
-                .as_str()
-                .unwrap_or("Unknown title")
-                .to_string();
-
-            // Use a direct video URL for each queued track so that each
-            // playlist item is played individually.
-            let video_url = format!("https://www.youtube.com/watch?v={}", id);
-
-            tracks.push((title, video_url));
-        }
-
-        if tracks.is_empty() {
-            say(ctx, msg, "❌ No playable songs were found in that playlist.").await;
-            return;
-        }
-
-        println!(
-            "[Music] Found {} songs in playlist: {}",
-            tracks.len(),
-            playlist_title
-        );
-
-        tracks
     } else {
-        let title = if is_url {
-            query.clone()
-        } else {
-            query.clone()
-        };
-
         // A normal search or single-video URL remains supported.
-        vec![(title, query.clone())]
+        vec![(query.clone(), query.clone())]
     };
 
     let handler_lock = match manager.get(guild_id) {
@@ -264,24 +163,5 @@ if let Err(error) = track_handle
         .await
     {
         eprintln!("[Music] Could not send queue confirmation: {:?}", error);
-    }
-}
-
-struct TrackErrorNotifier;
-
-#[serenity::async_trait]
-impl VoiceEventHandler for TrackErrorNotifier {
-    async fn act(&self, ctx: &EventContext<'_>) -> Option<Event> {
-        if let EventContext::Track(tracks) = ctx {
-            for (state, handle) in *tracks {
-                eprintln!(
-                    "[Music] Track playback error. Track ID: {}, state: {:?}",
-                    handle.uuid(),
-                    state.playing
-                );
-            }
-        }
-
-        None
     }
 }

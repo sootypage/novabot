@@ -90,8 +90,9 @@ async fn ask_outback_ai(message: &str) -> Result<String> {
         .header("Authorization", format!("Bearer {}", api_key))
         .header("Content-Type", "application/json")
         .json(&json!({
-            "message": message,
-            "model": "outback_ai"
+            "messages": [
+                { "role": "user", "content": message }
+            ]
         }))
         .send()
         .await
@@ -245,13 +246,15 @@ pub async fn handle_message(ctx: &Context, msg: &Message) {
     let question = remove_bot_mention(&msg.content, bot_id);
 
     if question.is_empty() {
-        let _ = msg
-            .channel_id
-            .say(
-                &ctx.http,
-                "Hey! I'm Outback AI. What would you like to know?",
-            )
-            .await;
+        if mentioned_bot {
+            let _ = msg
+                .channel_id
+                .say(
+                    &ctx.http,
+                    "Hey! I'm Outback AI. What would you like to know?",
+                )
+                .await;
+        }
         return;
     }
 
@@ -264,7 +267,7 @@ pub async fn handle_message(ctx: &Context, msg: &Message) {
                 .channel_id
                 .say(
                     &ctx.http,
-                    "Sorry, I couldn't reach Outback AI. Please check that the AI server is running and the API key is configured correctly.",
+                    "Sorry, I can't reply right now — the AI appears to be offline or unreachable. Please try again later.",
                 )
                 .await;
 

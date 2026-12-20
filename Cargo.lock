@@ -905,6 +905,7 @@ dependencies = [
  "image",
  "imageproc",
  "md5",
+ "opus2",
  "rand 0.8.7",
  "regex",
  "reqwest",
